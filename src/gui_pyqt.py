@@ -3,7 +3,6 @@ PawnBit Modern GUI - PyQt6 Implementation
 A modern dark-themed interface for the chess bot
 """
 import os
-import platform
 import sys
 
 import multiprocess
@@ -16,10 +15,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QThread, pyqtSlot, QSize
 from PyQt6.QtGui import QIcon, QFont
 
-from selenium import webdriver
-from webdriver_manager.chrome import ChromeDriverManager
-from selenium.webdriver.chrome.service import Service as ChromeService
-from selenium.common import WebDriverException
+from seleniumbase import Driver as UCDriver
 
 from styles import MAIN_STYLESHEET, COLORS
 from signals import GUISignals
@@ -426,47 +422,25 @@ class MainWindow(QMainWindow):
         self.browser_btn.setEnabled(False)
         self.browser_btn.setText("Opening...")
 
-        # Configure Chrome options
-        options = webdriver.ChromeOptions()
-        options.add_experimental_option("excludeSwitches", ["enable-logging", "enable-automation"])
-        options.add_argument('--disable-blink-features=AutomationControlled')
-        options.add_experimental_option('useAutomationExtension', False)
-
         # Use persistent profile directory to save login sessions
         profile_dir = os.path.join(os.path.expanduser("~"), ".pawnbit", "chrome_profile")
         os.makedirs(profile_dir, exist_ok=True)
-        options.add_argument(f'--user-data-dir={profile_dir}')
 
         try:
-            chrome_install = ChromeDriverManager().install()
-
-            # Cross-platform chromedriver path
-            folder = os.path.dirname(chrome_install)
-            if platform.system() == "Windows":
-                chromedriver_path = os.path.join(folder, "chromedriver.exe")
-            else:
-                chromedriver_path = os.path.join(folder, "chromedriver")
-
-            if not os.path.exists(chromedriver_path):
-                chromedriver_path = chrome_install
-
-            service = ChromeService(chromedriver_path)
-            self.chrome = webdriver.Chrome(service=service, options=options)
-
-        except WebDriverException:
+            # SeleniumBase UC mode: patched chromedriver, no cdc_* / navigator.webdriver tells
+            self.chrome = UCDriver(
+                uc=True,
+                headless=False,
+                chromium_arg=f"--user-data-dir={profile_dir}",
+            )
+        except Exception as e:
             self.opening_browser = False
             self.browser_btn.setEnabled(True)
             self.browser_btn.setText("Open Browser")
             QMessageBox.critical(
                 self, "Error",
-                "Could not open Chrome browser.\nMake sure Google Chrome is installed."
+                f"Could not open Chrome browser.\nMake sure Google Chrome is installed.\n\n{str(e)}"
             )
-            return
-        except Exception as e:
-            self.opening_browser = False
-            self.browser_btn.setEnabled(True)
-            self.browser_btn.setText("Open Browser")
-            QMessageBox.critical(self, "Error", f"Failed to open browser:\n{str(e)}")
             return
 
         # Navigate to selected website
@@ -476,7 +450,7 @@ class MainWindow(QMainWindow):
             self.chrome.get("https://lichess.org")
 
         # Store session info
-        self.chrome_url = self.chrome.service.service_url
+        self.chrome_url = self.chrome.command_executor._url
         self.chrome_session_id = self.chrome.session_id
 
         # Update UI
