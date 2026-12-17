@@ -91,7 +91,6 @@ class MainWindow(QMainWindow):
         middle_scroll.setWidgetResizable(True)
         middle_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         middle_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        middle_scroll.setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }")
 
         middle_widget = QWidget()
         middle_column = QVBoxLayout(middle_widget)
@@ -100,8 +99,9 @@ class MainWindow(QMainWindow):
         self._setup_middle_column(middle_column)
 
         middle_scroll.setWidget(middle_widget)
-        middle_scroll.setMinimumWidth(260)
-        middle_scroll.setMaximumWidth(320)
+        middle_scroll.setMinimumWidth(280)
+        middle_scroll.setMaximumWidth(340)
+        middle_scroll.verticalScrollBar().setValue(0)
         content_layout.addWidget(middle_scroll)
 
         right_column = QVBoxLayout()

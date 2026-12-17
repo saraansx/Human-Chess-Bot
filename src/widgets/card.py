@@ -15,6 +15,7 @@ class Card(QFrame):
             title_label = QLabel(title.upper())
             title_label.setObjectName("title")
             self._layout.addWidget(title_label)
+            self._layout.addSpacing(2)
 
     def addWidget(self, widget, stretch=0):
         self._layout.addWidget(widget, stretch)
