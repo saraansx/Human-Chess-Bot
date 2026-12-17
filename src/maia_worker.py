@@ -55,10 +55,10 @@ def _should_premove(
     return random.random() < adjusted_prob
 
 def _generate_premove_time() -> float:
-    base_reaction = 0.15
+    base_reaction = 0.40
 
     variance = random.expovariate(10)
-    return base_reaction + min(variance, 0.4)
+    return base_reaction + min(variance, 0.35)
 
 def _get_phase_base_time(move_count: int) -> float:
     import math
@@ -146,12 +146,20 @@ def calculate_think_time(
     global _think_state
 
     time_scales = {"bullet": 0.4, "blitz": 1.0, "rapid": 2.5}
-    min_times = {"bullet": 0.15, "blitz": 0.2, "rapid": 0.3}
+    min_times = {"bullet": 0.4, "blitz": 0.4, "rapid": 0.4}
     max_times = {"bullet": 5.0, "blitz": 12.0, "rapid": 30.0}
 
     time_scale = time_scales.get(time_control, 1.0)
-    min_time = min_times.get(time_control, 0.2)
+    min_time = min_times.get(time_control, 0.4)
     max_time = max_times.get(time_control, 12.0)
+
+    if random.random() < 0.05:
+        long_ranges = {"bullet": (1.5, 4.0), "blitz": (5.0, 12.0), "rapid": (5.0, 15.0)}
+        lo, hi = long_ranges.get(time_control, (5.0, 12.0))
+        think_time = random.uniform(lo, hi)
+        _think_state.previous_think_time = think_time
+        _think_state.consecutive_fast_moves = 0
+        return think_time
 
     is_recapture = False
     if board.move_stack:

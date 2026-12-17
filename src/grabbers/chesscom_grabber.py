@@ -460,3 +460,29 @@ class ChesscomGrabber(Grabber):
 
     def make_mouseless_move(self, move, move_count):
         pass
+
+    def get_clock_seconds(self, is_white):
+        want = "white" if is_white else "black"
+        js = """
+            const want = arguments[0];
+            const sels = [
+                '.clock-node.clock-' + want,
+                '.clock-node[data-clock-color="' + want + '"]',
+                '.clock-' + want,
+                '[data-cy="clock-' + want + '"]'
+            ];
+            for (const sel of sels) {
+                for (const el of document.querySelectorAll(sel)) {
+                    const m = (el.innerText || el.textContent || '').match(/(\\d+):(\\d{2})(?:\\.(\\d))?/);
+                    if (m) {
+                        return parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (m[3] ? parseInt(m[3], 10) / 10 : 0);
+                    }
+                }
+            }
+            return null;
+        """
+        try:
+            val = self.chrome.execute_script(js, want)
+            return float(val) if val is not None else None
+        except Exception:
+            return None

@@ -228,3 +228,30 @@ class LichessGrabber(Grabber):
         message = '{"t":"move","d":{"u":"' + move + '","b":1,"a":' + str(move_count) + '}}'
         script = 'lichess.socket.ws.send(JSON.stringify(' + message + '))'
         self.chrome.execute_script(script)
+
+    def get_clock_seconds(self, is_white):
+        want = "white" if is_white else "black"
+        js = """
+            const want = arguments[0];
+            const sels = [
+                '.clock-' + want + ' .time',
+                '.clock.' + want + ' .time',
+                '.clock-' + want,
+                '.clock.' + want,
+                '.rclock-' + want + ' .time'
+            ];
+            for (const sel of sels) {
+                for (const el of document.querySelectorAll(sel)) {
+                    const m = (el.innerText || el.textContent || '').match(/(\\d+):(\\d{2})(?:\\.(\\d))?/);
+                    if (m) {
+                        return parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (m[3] ? parseInt(m[3], 10) / 10 : 0);
+                    }
+                }
+            }
+            return null;
+        """
+        try:
+            val = self.chrome.execute_script(js, want)
+            return float(val) if val is not None else None
+        except Exception:
+            return None

@@ -119,6 +119,12 @@ class StockfishBot(multiprocess.Process):
         pyautogui.mouseUp(_pause=False)
         time.sleep(random.uniform(0.03, 0.08))
 
+    def _remaining_clock(self):
+        try:
+            return self.grabber.get_clock_seconds(self.is_white)
+        except Exception:
+            return None
+
     def make_move(self, move):
 
         start_pos, end_pos = self.get_move_pos(move)
@@ -673,6 +679,7 @@ class StockfishBot(multiprocess.Process):
 
                 if (self.is_white and board.turn == chess.WHITE) or (not self.is_white and board.turn == chess.BLACK):
 
+                    turn_started = time.time()
                     move = None
                     think_time = 0
                     move_count = len(board.move_stack)
@@ -688,9 +695,6 @@ class StockfishBot(multiprocess.Process):
                         print(f"[DEBUG] Maia response - move: {move}, think_time: {think_time:.2f}s")
                     else:
                         move = stockfish.get_best_move()
-
-                    if self.enable_human_mode and think_time > 0:
-                        time.sleep(think_time)
 
                     mover_is_white = board.turn == chess.WHITE
                     best_move = move
@@ -758,6 +762,21 @@ class StockfishBot(multiprocess.Process):
                                 break
 
                     if not self_moved:
+                        if self.enable_manual_mode:
+                            target_time = random.uniform(0.4, 0.9)
+                        elif self.enable_human_mode:
+                            target_time = max(think_time, 0.4)
+                        else:
+                            target_time = random.uniform(0.5, 1.2)
+
+                        remaining = self._remaining_clock()
+                        if remaining is not None:
+                            target_time = min(target_time, max(0.15, remaining - 2.0))
+
+                        wait = target_time - (time.time() - turn_started)
+                        if wait > 0:
+                            time.sleep(wait)
+
                         move_san = board.san(chess.Move(chess.parse_square(move[0:2]), chess.parse_square(move[2:4])))
                         move_confirmed = False
                         current_move_list = None

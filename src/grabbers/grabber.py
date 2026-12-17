@@ -12,6 +12,9 @@ class Grabber(ABC):
     def get_board(self):
         return self._board_elem
 
+    def get_clock_seconds(self, is_white):
+        return None
+
     def reset_moves_list(self):
         self.moves_list = {}
 
