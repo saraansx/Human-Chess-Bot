@@ -10,18 +10,16 @@ import random
 import chess
 import re
 from selenium.common.exceptions import StaleElementReferenceException
-from grabbers.chesscom_grabber import ChesscomGrabber
 from grabbers.lichess_grabber import LichessGrabber
 from utilities import char_to_num
 import keyboard
 
 class StockfishBot(multiprocess.Process):
-    def __init__(self, chrome_url, chrome_session_id, website, pipe, overlay_queue, stockfish_path, enable_manual_mode, mouse_latency, slow_mover, skill_level, stockfish_depth, memory, cpu_threads, enable_human_mode=False, maia_elo=1500, maia_time_control="rapid", maia_use_gpu=True):
+    def __init__(self, chrome_url, chrome_session_id, pipe, overlay_queue, stockfish_path, enable_manual_mode, mouse_latency, slow_mover, skill_level, stockfish_depth, memory, cpu_threads, enable_human_mode=False, maia_elo=1500, maia_time_control="rapid", maia_use_gpu=True):
         multiprocess.Process.__init__(self)
 
         self.chrome_url = chrome_url
         self.chrome_session_id = chrome_session_id
-        self.website = website
         self.pipe = pipe
         self.overlay_queue = overlay_queue
         self.stockfish_path = stockfish_path
@@ -512,10 +510,7 @@ class StockfishBot(multiprocess.Process):
 
         print("[DEBUG] StockfishBot.run() started")
 
-        if self.website == "chesscom":
-            self.grabber = ChesscomGrabber(self.chrome_url, self.chrome_session_id)
-        else:
-            self.grabber = LichessGrabber(self.chrome_url, self.chrome_session_id)
+        self.grabber = LichessGrabber(self.chrome_url, self.chrome_session_id)
 
         self.grabber.reset_moves_list()
 

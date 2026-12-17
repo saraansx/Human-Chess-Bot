@@ -115,23 +115,11 @@ class MainWindow(QMainWindow):
 
         connection_card = Card("Connection")
 
-        website_layout = QVBoxLayout()
-        website_label = QLabel("Website")
+        website_label = QLabel("lichess.org")
         website_label.setObjectName("muted")
-        website_layout.addWidget(website_label)
+        connection_card.addWidget(website_label)
 
-        self.website_group = QButtonGroup(self)
-        self.chesscom_radio = QRadioButton("Chess.com")
-        self.lichess_radio = QRadioButton("Lichess.org")
-        self.chesscom_radio.setChecked(True)
-        self.website_group.addButton(self.chesscom_radio)
-        self.website_group.addButton(self.lichess_radio)
-
-        website_layout.addWidget(self.chesscom_radio)
-        website_layout.addWidget(self.lichess_radio)
-        connection_card.addLayout(website_layout)
-
-        connection_card.addSpacing(8)
+        connection_card.addSpacing(6)
 
         self.browser_btn = QPushButton("Open Browser")
         self.browser_btn.clicked.connect(self._on_open_browser)
@@ -392,10 +380,7 @@ class MainWindow(QMainWindow):
             )
             return
 
-        if self.chesscom_radio.isChecked():
-            self.chrome.get("https://www.chess.com")
-        else:
-            self.chrome.get("https://lichess.org")
+        self.chrome.get("https://lichess.org")
 
         executor = self.chrome.command_executor
         config = getattr(executor, "_client_config", None)
@@ -450,15 +435,12 @@ class MainWindow(QMainWindow):
         self.stockfish_bot_pipe = parent_conn
         self.overlay_queue = multiprocess.Queue()
 
-        website = "chesscom" if self.chesscom_radio.isChecked() else "lichess"
-
         self.stockfish_bot_process = StockfishBot(
             pipe=child_conn,
             overlay_queue=self.overlay_queue,
             chrome_url=self.chrome_url,
             chrome_session_id=self.chrome_session_id,
             stockfish_path=self.stockfish_path,
-            website=website,
             enable_manual_mode=self.manual_mode_cb.isChecked(),
             mouse_latency=self.latency_slider.value(),
             slow_mover=slow_mover,
