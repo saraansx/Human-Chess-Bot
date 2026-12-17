@@ -54,8 +54,9 @@ class MainWindow(QMainWindow):
         self._check_auto_stockfish()
 
     def _setup_window(self):
-        self.setWindowTitle("PawnBit Chess Bot")
-        self.setMinimumSize(800, 700)
+        self.setWindowTitle("PawnBit")
+        self.setMinimumSize(860, 600)
+        self.resize(1020, 740)
 
         icon_base = getattr(sys, "_MEIPASS", os.path.dirname(__file__))
         icon_path = os.path.join(icon_base, "assets", "pawn_32x32.png")
@@ -72,17 +73,17 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central_widget)
 
         main_layout = QVBoxLayout(central_widget)
-        main_layout.setContentsMargins(16, 16, 16, 16)
-        main_layout.setSpacing(16)
+        main_layout.setContentsMargins(14, 14, 14, 14)
+        main_layout.setSpacing(12)
 
         self.status_card = StatusCard()
         main_layout.addWidget(self.status_card)
 
         content_layout = QHBoxLayout()
-        content_layout.setSpacing(16)
+        content_layout.setSpacing(12)
 
         left_column = QVBoxLayout()
-        left_column.setSpacing(12)
+        left_column.setSpacing(10)
         self._setup_left_column(left_column)
         content_layout.addLayout(left_column)
 
@@ -94,16 +95,17 @@ class MainWindow(QMainWindow):
 
         middle_widget = QWidget()
         middle_column = QVBoxLayout(middle_widget)
-        middle_column.setSpacing(12)
+        middle_column.setSpacing(10)
         middle_column.setContentsMargins(0, 0, 8, 0)
         self._setup_middle_column(middle_column)
 
         middle_scroll.setWidget(middle_widget)
-        middle_scroll.setMinimumWidth(250)
+        middle_scroll.setMinimumWidth(260)
+        middle_scroll.setMaximumWidth(320)
         content_layout.addWidget(middle_scroll)
 
         right_column = QVBoxLayout()
-        right_column.setSpacing(12)
+        right_column.setSpacing(10)
         self._setup_right_column(right_column)
         content_layout.addLayout(right_column, 1)
 
@@ -529,13 +531,6 @@ class MainWindow(QMainWindow):
 
         self.skill_slider.setEnabled(not is_enabled)
         self.depth_slider.setEnabled(not is_enabled)
-
-        if is_enabled:
-
-            self.resize(self.width(), 950)
-        else:
-
-            self.resize(self.width(), 700)
 
     def _on_topmost_changed(self, state):
         self.setWindowFlag(

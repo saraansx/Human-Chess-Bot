@@ -8,11 +8,11 @@ class Card(QFrame):
         self.setObjectName("card")
 
         self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(16, 16, 16, 16)
-        self._layout.setSpacing(12)
+        self._layout.setContentsMargins(14, 12, 14, 14)
+        self._layout.setSpacing(10)
 
         if title:
-            title_label = QLabel(title)
+            title_label = QLabel(title.upper())
             title_label.setObjectName("title")
             self._layout.addWidget(title_label)
 
@@ -38,36 +38,36 @@ class StatusCard(QFrame):
         self.setObjectName("card")
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 12)
-        layout.setSpacing(20)
+        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setSpacing(14)
 
-        self.status_label = self._create_metric("Status:", "Inactive")
+        self.status_label = self._create_metric("Status", "Inactive")
         self.status_value.setObjectName("statusInactive")
         layout.addLayout(self.status_label)
 
         self._add_separator(layout)
 
-        self.eval_label = self._create_metric("Eval:", "-")
+        self.eval_label = self._create_metric("Eval", "-")
         layout.addLayout(self.eval_label)
 
         self._add_separator(layout)
 
-        self.wdl_label = self._create_metric("WDL:", "-")
+        self.wdl_label = self._create_metric("WDL", "-")
         layout.addLayout(self.wdl_label)
 
         self._add_separator(layout)
 
-        self.material_label = self._create_metric("Material:", "-")
+        self.material_label = self._create_metric("Material", "-")
         layout.addLayout(self.material_label)
 
         self._add_separator(layout)
 
-        self.bot_acc_label = self._create_metric("Bot Acc:", "-")
+        self.bot_acc_label = self._create_metric("Bot Acc", "-")
         layout.addLayout(self.bot_acc_label)
 
         self._add_separator(layout)
 
-        self.opp_acc_label = self._create_metric("Opp Acc:", "-")
+        self.opp_acc_label = self._create_metric("Opp Acc", "-")
         layout.addLayout(self.opp_acc_label)
 
         layout.addStretch()
@@ -77,7 +77,7 @@ class StatusCard(QFrame):
         layout.setSpacing(6)
 
         label = QLabel(label_text)
-        label.setObjectName("muted")
+        label.setObjectName("metricLabel")
 
         value = QLabel(initial_value)
 
@@ -91,8 +91,10 @@ class StatusCard(QFrame):
         return layout
 
     def _add_separator(self, layout):
-        sep = QLabel("|")
-        sep.setObjectName("muted")
+        sep = QFrame()
+        sep.setObjectName("sep")
+        sep.setFrameShape(QFrame.Shape.VLine)
+        sep.setFixedWidth(1)
         layout.addWidget(sep)
 
     def set_status(self, text: str, is_running: bool):
