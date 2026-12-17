@@ -3,7 +3,6 @@ import json
 import random
 import os
 import chess
-import chess.engine
 
 class ThinkTimeState:
     def __init__(self):
@@ -219,27 +218,28 @@ def calculate_think_time(
 
     return think_time
 
-def get_weights_path(elo: int) -> str:
-
-    elo_rounded = round(elo / 100) * 100
-    elo_rounded = max(1100, min(1900, elo_rounded))
-
+def _maia2_save_root() -> str:
     script_dir = os.path.dirname(os.path.abspath(__file__))
     project_dir = os.path.dirname(script_dir)
+    return os.path.join(project_dir, "maia2_models")
 
-    weights_path = os.path.join(
-        project_dir, "maia_original", "maia_weights", f"maia-{elo_rounded}.pb.gz"
-    )
+def _load_maia2(time_control: str, use_gpu: bool):
+    import contextlib
+    import torch
+    from maia2 import model as maia2_model
+    from maia2 import inference as maia2_inference
 
-    return weights_path
-
-def get_lc0_path() -> str:
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    project_dir = os.path.dirname(script_dir)
-
-    lc0_path = os.path.join(project_dir, "engines", "lc0", "lc0.exe")
-
-    return lc0_path
+    model_type = "rapid" if time_control == "rapid" else "blitz"
+    device = "cuda" if (use_gpu and torch.cuda.is_available()) else "cpu"
+    with contextlib.redirect_stdout(sys.stderr):
+        model = maia2_model.from_pretrained(
+            type=model_type,
+            device=device,
+            save_root=_maia2_save_root(),
+        )
+        prepared = maia2_inference.prepare()
+    print(f"Maia-2 loaded: type={model_type} device={device}", file=sys.stderr, flush=True)
+    return model, prepared, maia2_inference
 
 def main():
 
@@ -252,44 +252,19 @@ def main():
         init_params = json.loads(init_line)
         elo = init_params.get("elo", 1500)
         time_control = init_params.get("time_control", "blitz")
+        use_gpu = bool(init_params.get("use_gpu", True))
     except json.JSONDecodeError as e:
         print(json.dumps({"error": f"Invalid init JSON: {e}"}), flush=True)
         return
 
-    lc0_path = get_lc0_path()
-    weights_path = get_weights_path(elo)
-
-    if not os.path.exists(lc0_path):
-        print(json.dumps({"error": f"lc0 not found at: {lc0_path}"}), flush=True)
-        return
-
-    if not os.path.exists(weights_path):
-        print(json.dumps({"error": f"Maia weights not found at: {weights_path}"}), flush=True)
-        return
-
     try:
-        print(f"Starting lc0 with weights: {weights_path}", file=sys.stderr, flush=True)
-
-        engine = chess.engine.SimpleEngine.popen_uci(
-            [
-                lc0_path,
-                f"--weights={weights_path}",
-                "--threads=1",
-                "--backend=blas",
-                "--verbose-move-stats"
-            ],
-            stderr=sys.stderr
-        )
-
-        limits = chess.engine.Limit(nodes=1)
-
-        print(json.dumps({"status": "ready"}), flush=True)
-
+        maia2_model_obj, maia2_prepared, maia2_inference = _load_maia2(time_control, use_gpu)
     except Exception as e:
-        print(json.dumps({"error": f"Failed to start lc0: {e}"}), flush=True)
+        print(json.dumps({"error": f"Failed to load Maia-2: {e}"}), flush=True)
         return
 
-    current_elo = elo
+    print(json.dumps({"status": "ready"}), flush=True)
+
     last_move_count = -1
 
     for line in sys.stdin:
@@ -304,33 +279,13 @@ def main():
             request = json.loads(line)
             fen = request["fen"]
             elo_self = request.get("elo_self", 1500)
+            elo_oppo = request.get("elo_oppo", elo_self)
             move_count = request.get("move_count", 0)
 
             if move_count < last_move_count - 2 or (last_move_count > 5 and move_count <= 2):
                 print(f"New game detected (move {last_move_count} -> {move_count}), resetting think state", file=sys.stderr, flush=True)
                 reset_think_state()
             last_move_count = move_count
-
-            elo_rounded = round(elo_self / 100) * 100
-            elo_rounded = max(1100, min(1900, elo_rounded))
-
-            if elo_rounded != current_elo:
-
-                engine.quit()
-                weights_path = get_weights_path(elo_self)
-                print(f"Switching to ELO {elo_rounded} weights: {weights_path}", file=sys.stderr, flush=True)
-
-                engine = chess.engine.SimpleEngine.popen_uci(
-                    [
-                        lc0_path,
-                        f"--weights={weights_path}",
-                        "--threads=1",
-                        "--backend=blas",
-                        "--verbose-move-stats"
-                    ],
-                    stderr=sys.stderr
-                )
-                current_elo = elo_rounded
 
             board = chess.Board(fen)
 
@@ -343,15 +298,15 @@ def main():
                 print(json.dumps({"error": "No legal moves available"}), flush=True)
                 continue
 
-            infos = engine.analyse(board, limits, multipv=3)
             candidates = []
-            for info in infos:
-                pv = info.get("pv")
-                if not pv:
-                    continue
-                sc = info.get("score")
-                cp = sc.pov(board.turn).score(mate_score=10000) if sc is not None else None
-                candidates.append((pv[0], cp))
+            probs, win_prob = maia2_inference.inference_each(
+                maia2_model_obj, maia2_prepared, fen, elo_self, elo_oppo
+            )
+            for uci, prob in probs.items():
+                candidates.append((chess.Move.from_uci(uci), prob))
+                if len(candidates) >= 3:
+                    break
+            current_elo = elo_self
 
             if not candidates:
                 print(json.dumps({"error": "Engine returned no move"}), flush=True)
@@ -366,10 +321,8 @@ def main():
             if state.clean_streak >= 8:
                 smooth_chance = 0.35
 
-            smoothed = False
             if alts and move_count >= 12 and state.total_moves >= 10 and random.random() < smooth_chance:
                 chosen = random.choice(alts[:2])
-                smoothed = True
                 state.clean_streak = 0
                 print(f"Accuracy smoothing: picking alternate Maia move {chosen.uci()} (streak was broken)", file=sys.stderr, flush=True)
             else:
@@ -394,18 +347,13 @@ def main():
                 "move": best_move,
                 "think_time": think_time,
                 "confidence": 0.0,
-                "win_prob": 0.5
+                "win_prob": win_prob
             }), flush=True)
 
         except json.JSONDecodeError as e:
             print(json.dumps({"error": f"Invalid request JSON: {e}"}), flush=True)
         except Exception as e:
             print(json.dumps({"error": f"Inference error: {e}"}), flush=True)
-
-    try:
-        engine.quit()
-    except:
-        pass
 
 if __name__ == "__main__":
     main()

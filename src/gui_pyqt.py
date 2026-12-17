@@ -260,7 +260,7 @@ class MainWindow(QMainWindow):
         self.maia_elo_slider = LabeledSlider(
             "Maia ELO",
             min_val=1100,
-            max_val=1900,
+            max_val=2000,
             default_val=1500,
             step=100
         )

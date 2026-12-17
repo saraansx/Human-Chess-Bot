@@ -21,7 +21,6 @@ dist/
 *.pyd
 *.so
 *.dll
-!engines/lc0/*.dll
 
 # App runtime data
 .pawnbit/
@@ -32,7 +31,7 @@ exported_moves*
 
 # Downloaded engines / weights
 engines/stockfish/
-maia_original/*.zip
+maia2_models/
 *.pb.gz.tmp
 
 # Test / coverage

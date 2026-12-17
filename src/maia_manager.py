@@ -5,10 +5,11 @@ import json
 
 class MaiaProcess:
 
-    def __init__(self, elo: int = 1500, time_control: str = "blitz"):
+    def __init__(self, elo: int = 1500, time_control: str = "blitz", use_gpu: bool = True):
         self.process = None
         self.elo = elo
         self.time_control = time_control
+        self.use_gpu = use_gpu
 
     def start(self) -> bool:
 
@@ -33,11 +34,12 @@ class MaiaProcess:
 
         init_params = {
             "elo": self.elo,
-            "time_control": self.time_control
+            "time_control": self.time_control,
+            "use_gpu": self.use_gpu
         }
         self._send(init_params)
 
-        response = self._receive(timeout=30)
+        response = self._receive(timeout=300)
         if response is None:
             stderr = self.process.stderr.read() if self.process.stderr else ""
             self.stop()
@@ -149,7 +151,8 @@ class MaiaProcess:
         self.stop()
 
 def initialize_maia(elo: int = 1500, time_control: str = "blitz", device: str = "auto") -> tuple:
-    maia = MaiaProcess(elo=elo, time_control=time_control)
+    use_gpu = device != "cpu"
+    maia = MaiaProcess(elo=elo, time_control=time_control, use_gpu=use_gpu)
     maia.start()
     return maia, None
 
@@ -161,7 +164,4 @@ def is_maia_available() -> bool:
     script_dir = os.path.dirname(os.path.abspath(__file__))
     project_dir = os.path.dirname(script_dir)
 
-    lc0_path = os.path.join(project_dir, "engines", "lc0", "lc0.exe")
-    weights_path = os.path.join(project_dir, "maia_original", "maia_weights", "maia-1500.pb.gz")
-
-    return os.path.exists(lc0_path) and os.path.exists(weights_path)
+    return os.path.exists(os.path.join(project_dir, "maia2_models", "rapid_model.pt"))
