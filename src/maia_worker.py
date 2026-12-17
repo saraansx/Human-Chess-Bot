@@ -10,6 +10,8 @@ class ThinkTimeState:
         self.previous_think_time = 1.5
         self.consecutive_fast_moves = 0
         self.last_capture_square = None
+        self.total_moves = 0
+        self.clean_streak = 0
 
 _think_state = ThinkTimeState()
 
@@ -341,13 +343,39 @@ def main():
                 print(json.dumps({"error": "No legal moves available"}), flush=True)
                 continue
 
-            result = engine.play(board, limits, info=chess.engine.INFO_ALL)
+            infos = engine.analyse(board, limits, multipv=3)
+            candidates = []
+            for info in infos:
+                pv = info.get("pv")
+                if not pv:
+                    continue
+                sc = info.get("score")
+                cp = sc.pov(board.turn).score(mate_score=10000) if sc is not None else None
+                candidates.append((pv[0], cp))
 
-            if result.move is None:
+            if not candidates:
                 print(json.dumps({"error": "Engine returned no move"}), flush=True)
                 continue
 
-            best_move = result.move.uci()
+            chosen = candidates[0][0]
+            state = _think_state
+            state.total_moves += 1
+
+            alts = [c[0] for c in candidates[1:] if c[0] != chosen]
+            smooth_chance = 0.12
+            if state.clean_streak >= 8:
+                smooth_chance = 0.35
+
+            smoothed = False
+            if alts and move_count >= 12 and state.total_moves >= 10 and random.random() < smooth_chance:
+                chosen = random.choice(alts[:2])
+                smoothed = True
+                state.clean_streak = 0
+                print(f"Accuracy smoothing: picking alternate Maia move {chosen.uci()} (streak was broken)", file=sys.stderr, flush=True)
+            else:
+                state.clean_streak += 1
+
+            best_move = chosen.uci()
 
             if best_move == "0000" or (len(best_move) >= 4 and best_move[:2] == best_move[2:4]):
 
