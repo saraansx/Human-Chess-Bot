@@ -397,7 +397,19 @@ class MainWindow(QMainWindow):
         else:
             self.chrome.get("https://lichess.org")
 
-        self.chrome_url = self.chrome.command_executor._url
+        executor = self.chrome.command_executor
+        config = getattr(executor, "_client_config", None)
+        self.chrome_url = (
+            getattr(config, "remote_server_addr", None)
+            or getattr(executor, "_url", None)
+            or getattr(executor, "url", None)
+        )
+        if not self.chrome_url:
+            self.opening_browser = False
+            self.browser_btn.setEnabled(True)
+            self.browser_btn.setText("Open Browser")
+            QMessageBox.critical(self, "Error", "Could not read the browser session URL.")
+            return
         self.chrome_session_id = self.chrome.session_id
 
         self.browser_btn.setText("Browser Open")
