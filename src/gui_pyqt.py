@@ -154,9 +154,6 @@ class MainWindow(QMainWindow):
         self.manual_hint.setVisible(False)
         modes_card.addWidget(self.manual_hint)
 
-        self.nonstop_matches_cb = QCheckBox("Non-stop Matches")
-        modes_card.addWidget(self.nonstop_matches_cb)
-
         self.human_mode_cb = QCheckBox("Human Mode")
         self.human_mode_cb.stateChanged.connect(self._on_human_mode_changed)
         modes_card.addWidget(self.human_mode_cb)
@@ -461,7 +458,6 @@ class MainWindow(QMainWindow):
             stockfish_path=self.stockfish_path,
             website=website,
             enable_manual_mode=self.manual_mode_cb.isChecked(),
-            enable_non_stop_matches=self.nonstop_matches_cb.isChecked(),
             mouse_latency=self.latency_slider.value(),
             slow_mover=slow_mover,
             skill_level=int(self.skill_slider.value()),

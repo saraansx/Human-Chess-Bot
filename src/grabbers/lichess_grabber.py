@@ -213,17 +213,6 @@ class LichessGrabber(Grabber):
 
         self.chrome.execute_script("arguments[0].click();", next_button)
 
-    def click_game_next(self):
-
-        try:
-            next_button = self.chrome.find_element(By.XPATH, "//*[contains(text(), 'New opponent')]")
-        except NoSuchElementException:
-            return
-        except StaleElementReferenceException:
-            return
-
-        self.chrome.execute_script("arguments[0].click();", next_button)
-
     def make_mouseless_move(self, move, move_count):
         message = '{"t":"move","d":{"u":"' + move + '","b":1,"a":' + str(move_count) + '}}'
         script = 'lichess.socket.ws.send(JSON.stringify(' + message + '))'

@@ -16,7 +16,7 @@ from utilities import char_to_num
 import keyboard
 
 class StockfishBot(multiprocess.Process):
-    def __init__(self, chrome_url, chrome_session_id, website, pipe, overlay_queue, stockfish_path, enable_manual_mode, enable_non_stop_matches, mouse_latency, slow_mover, skill_level, stockfish_depth, memory, cpu_threads, enable_human_mode=False, maia_elo=1500, maia_time_control="rapid", maia_use_gpu=True):
+    def __init__(self, chrome_url, chrome_session_id, website, pipe, overlay_queue, stockfish_path, enable_manual_mode, mouse_latency, slow_mover, skill_level, stockfish_depth, memory, cpu_threads, enable_human_mode=False, maia_elo=1500, maia_time_control="rapid", maia_use_gpu=True):
         multiprocess.Process.__init__(self)
 
         self.chrome_url = chrome_url
@@ -26,7 +26,6 @@ class StockfishBot(multiprocess.Process):
         self.overlay_queue = overlay_queue
         self.stockfish_path = stockfish_path
         self.enable_manual_mode = enable_manual_mode
-        self.enable_non_stop_matches = enable_non_stop_matches
         self.mouse_latency = mouse_latency
         self.slow_mover = slow_mover
         self.skill_level = skill_level
@@ -509,39 +508,6 @@ class StockfishBot(multiprocess.Process):
 
         return board, move_list, white_moves, white_best_moves, black_moves, black_best_moves
 
-    def find_new_online_match(self):
-
-        time.sleep(1.5)
-
-        click_success = self.grabber.click_game_next()
-
-        if not click_success:
-            print("[DEBUG] find_new_online_match: Click failed, waiting longer...")
-            time.sleep(2.0)
-            self.grabber.click_game_next()
-
-        print("[DEBUG] find_new_online_match: Waiting for game-over modal to disappear...")
-        modal_wait_start = time.time()
-        while time.time() - modal_wait_start < 15:
-            try:
-                if not self.grabber.is_game_over():
-                    print("[DEBUG] find_new_online_match: Modal disappeared")
-                    break
-            except Exception:
-                break
-            time.sleep(0.5)
-        else:
-            print("[DEBUG] find_new_online_match: Modal still visible after 15s, continuing anyway...")
-
-        time.sleep(1.0)
-
-        print("[DEBUG] find_new_online_match: Resetting grabber moves list...")
-        self.grabber.reset_moves_list()
-
-        self.pipe.send("RESTART")
-        self.wait_for_gui_to_delete()
-        print("[DEBUG] find_new_online_match: GUI cleared, ready for new game")
-
     def run(self):
 
         print("[DEBUG] StockfishBot.run() started")
@@ -611,33 +577,13 @@ class StockfishBot(multiprocess.Process):
                     print(f"[DEBUG] Game loop iteration {loop_count}, is_white={self.is_white}, board.turn={'WHITE' if board.turn == chess.WHITE else 'BLACK'}, move_stack_len={len(board.move_stack)}")
 
                 if parse_error_count >= max_parse_errors:
-                    print(f"[DEBUG] Too many parse errors ({parse_error_count}), checking for game over or starting new match")
+                    print(f"[DEBUG] Too many parse errors ({parse_error_count}), stopping")
                     parse_error_count = 0
-                    if self.enable_non_stop_matches:
-                        print("[DEBUG] Attempting to start new match due to parse errors...")
-                        previous_game_id = self._last_game_id
-                        self.find_new_online_match()
-                        game_state = self._start_game_session(stockfish, previous_game_id=previous_game_id, skip_modal_check=True)
-                        if game_state is None:
-                            return
-                        board, move_list, white_moves, white_best_moves, black_moves, black_best_moves = game_state
-                        loop_count = 0
-                        continue
                     return
 
                 try:
                     if hasattr(self.grabber, "is_game_over") and self.grabber.is_game_over():
                         print("[DEBUG] Game over modal detected")
-                        if self.enable_non_stop_matches:
-                            print("[DEBUG] Non-stop matches enabled, starting next match...")
-                            previous_game_id = self._last_game_id
-                            self.find_new_online_match()
-                            game_state = self._start_game_session(stockfish, previous_game_id=previous_game_id, skip_modal_check=True)
-                            if game_state is None:
-                                return
-                            board, move_list, white_moves, white_best_moves, black_moves, black_best_moves = game_state
-                            loop_count = 0
-                            continue
                         time.sleep(1)
                         continue
                 except Exception:
@@ -645,16 +591,6 @@ class StockfishBot(multiprocess.Process):
 
                 if board.is_game_over():
                     print(f"[DEBUG] Game is over: {board.result()}")
-                    if self.enable_non_stop_matches:
-                        print("[DEBUG] Non-stop matches enabled, starting next match...")
-                        previous_game_id = self._last_game_id
-                        self.find_new_online_match()
-                        game_state = self._start_game_session(stockfish, previous_game_id=previous_game_id, skip_modal_check=True)
-                        if game_state is None:
-                            return
-                        board, move_list, white_moves, white_best_moves, black_moves, black_best_moves = game_state
-                        loop_count = 0
-                        continue
                     time.sleep(1)
                     continue
 
@@ -664,16 +600,6 @@ class StockfishBot(multiprocess.Process):
                     result_move_list = None
                 if result_move_list and self.move_list_has_result(result_move_list):
                     print(f"[DEBUG] Move list shows game result ({result_move_list[-1]})")
-                    if self.enable_non_stop_matches:
-                        print("[DEBUG] Non-stop matches enabled, starting next match...")
-                        previous_game_id = self._last_game_id
-                        self.find_new_online_match()
-                        game_state = self._start_game_session(stockfish, previous_game_id=previous_game_id, skip_modal_check=True)
-                        if game_state is None:
-                            return
-                        board, move_list, white_moves, white_best_moves, black_moves, black_best_moves = game_state
-                        loop_count = 0
-                        continue
                     time.sleep(1)
                     continue
 
@@ -885,35 +811,15 @@ class StockfishBot(multiprocess.Process):
                         self.pipe.send("S_MOVE" + move_san)
 
                     if board.is_checkmate():
-
-                        if self.enable_non_stop_matches:
-                            print("[DEBUG] Checkmate! Bot wins. Starting next match...")
-                            previous_game_id = self._last_game_id
-                            self.find_new_online_match()
-                            game_state = self._start_game_session(stockfish, previous_game_id=previous_game_id, skip_modal_check=True)
-                            if game_state is None:
-                                return
-                            board, move_list, white_moves, white_best_moves, black_moves, black_best_moves = game_state
-                            loop_count = 0
-                            continue
                         return
 
                     time.sleep(0.1)
 
                 previous_move_list = move_list.copy()
                 new_game_started = False
-                restart_requested = False
-                restart_previous_game_id = None
                 resynced_in_wait = False
                 while True:
                     if self.grabber.is_game_over():
-
-                        if self.enable_non_stop_matches:
-                            print("[DEBUG] Non-stop matches enabled, starting next match...")
-                            self.find_new_online_match()
-                            restart_requested = True
-                            restart_previous_game_id = self._last_game_id
-                            break
                         return
 
                     new_move_list = self.grabber.get_move_list()
@@ -922,13 +828,6 @@ class StockfishBot(multiprocess.Process):
 
                     if self.move_list_has_result(new_move_list):
                         print(f"[DEBUG] Move list shows game result ({new_move_list[-1]})")
-                        if self.enable_non_stop_matches:
-                            print("[DEBUG] Non-stop matches enabled, starting next match...")
-                            previous_game_id = self._last_game_id
-                            self.find_new_online_match()
-                            restart_requested = True
-                            restart_previous_game_id = previous_game_id
-                            break
                         time.sleep(1)
                         continue
 
@@ -991,17 +890,6 @@ class StockfishBot(multiprocess.Process):
                     continue
                 if resynced_in_wait:
                     continue
-                if restart_requested:
-                    game_state = self._start_game_session(
-                        stockfish,
-                        previous_game_id=restart_previous_game_id if restart_previous_game_id is not None else self._last_game_id,
-                        skip_modal_check=True
-                    )
-                    if game_state is None:
-                        return
-                    board, move_list, white_moves, white_best_moves, black_moves, black_best_moves = game_state
-                    loop_count = 0
-                    continue
 
                 move = move_list[-1]
 
@@ -1023,17 +911,6 @@ class StockfishBot(multiprocess.Process):
                         print("[DEBUG] Resync failed, checking for game over or waiting...")
                         if self.grabber.is_game_over():
                             print("[DEBUG] Game appears to be over, handling end of game")
-                            if self.enable_non_stop_matches:
-                                print("[DEBUG] Non-stop matches enabled, starting next match...")
-                                previous_game_id = self._last_game_id
-                                self.find_new_online_match()
-                                game_state = self._start_game_session(stockfish, previous_game_id=previous_game_id, skip_modal_check=True)
-                                if game_state is None:
-                                    return
-                                board, move_list, white_moves, white_best_moves, black_moves, black_best_moves = game_state
-                                loop_count = 0
-                                parse_error_count = 0
-                                continue
                             return
                         time.sleep(0.5)
                         continue
@@ -1059,17 +936,6 @@ class StockfishBot(multiprocess.Process):
                 self.pipe.send("S_MOVE" + move)
 
                 if board.is_checkmate():
-
-                    if self.enable_non_stop_matches:
-                        print("[DEBUG] Checkmate! Opponent wins. Starting next match...")
-                        previous_game_id = self._last_game_id
-                        self.find_new_online_match()
-                        game_state = self._start_game_session(stockfish, previous_game_id=previous_game_id, skip_modal_check=True)
-                        if game_state is None:
-                            return
-                        board, move_list, white_moves, white_best_moves, black_moves, black_best_moves = game_state
-                        loop_count = 0
-                        continue
                     return
         except Exception as e:
 
