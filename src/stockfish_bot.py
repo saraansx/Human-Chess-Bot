@@ -5,6 +5,8 @@ pyautogui.FAILSAFE = False
 import time
 import sys
 import os
+import math
+import random
 import chess
 import re
 from selenium.common.exceptions import StaleElementReferenceException
@@ -66,16 +68,68 @@ class StockfishBot(multiprocess.Process):
 
         return (start_pos_x, start_pos_y), (end_pos_x, end_pos_y)
 
+    def _human_cursor_to(self, x, y):
+        duration = random.uniform(0.18, 0.45)
+        pyautogui.moveTo(x, y, duration=duration, _pause=False)
+        time.sleep(random.uniform(0.02, 0.08))
+
+    def _human_drag(self, sx, sy, ex, ey):
+        square = self.grabber.get_board().size['width'] / 8
+        jitter = square * 0.16
+        sx += random.uniform(-jitter, jitter)
+        sy += random.uniform(-jitter, jitter)
+        ex += random.uniform(-jitter, jitter)
+        ey += random.uniform(-jitter, jitter)
+
+        dx, dy = ex - sx, ey - sy
+        length = math.hypot(dx, dy) or 1.0
+        bow = random.uniform(-0.10, 0.10) * length
+        cx = (sx + ex) / 2 - dy / length * bow
+        cy = (sy + ey) / 2 + dx / length * bow
+
+        steps = random.randint(18, 38)
+        duration = random.uniform(0.14, 0.42)
+
+        self._human_cursor_to(sx, sy)
+        time.sleep(random.uniform(0.03, 0.10))
+        pyautogui.mouseDown(_pause=False)
+        time.sleep(random.uniform(0.02, 0.06))
+
+        for i in range(1, steps + 1):
+            t = i / steps
+            e = t * t * (3 - 2 * t)
+            x = (1 - e) ** 2 * sx + 2 * (1 - e) * e * cx + e ** 2 * ex
+            y = (1 - e) ** 2 * sy + 2 * (1 - e) * e * cy + e ** 2 * ey
+            pyautogui.moveTo(x, y, _pause=False)
+            time.sleep(duration / steps * random.uniform(0.75, 1.25))
+
+        time.sleep(random.uniform(0.02, 0.06))
+        pyautogui.mouseUp(_pause=False)
+        time.sleep(random.uniform(0.03, 0.08))
+
+    def _human_click(self, x, y):
+        square = self.grabber.get_board().size['width'] / 8
+        jitter = square * 0.14
+        x += random.uniform(-jitter, jitter)
+        y += random.uniform(-jitter, jitter)
+        self._human_cursor_to(x, y)
+        time.sleep(random.uniform(0.04, 0.12))
+        pyautogui.mouseDown(_pause=False)
+        time.sleep(random.uniform(0.04, 0.09))
+        pyautogui.mouseUp(_pause=False)
+        time.sleep(random.uniform(0.03, 0.08))
+
     def make_move(self, move):
 
         start_pos, end_pos = self.get_move_pos(move)
 
-        pyautogui.moveTo(start_pos[0], start_pos[1])
-        time.sleep(self.mouse_latency)
-        pyautogui.dragTo(end_pos[0], end_pos[1])
+        self._human_cursor_to(start_pos[0], start_pos[1])
+        if self.mouse_latency:
+            time.sleep(self.mouse_latency)
+        self._human_drag(start_pos[0], start_pos[1], end_pos[0], end_pos[1])
 
         if len(move) == 5:
-            time.sleep(0.1)
+            time.sleep(random.uniform(0.08, 0.22))
             piece = move[4].lower()
             offset_map = {"q": 0, "r": 1, "b": 2, "n": 3}
             offset = offset_map.get(piece)
@@ -86,8 +140,7 @@ class StockfishBot(multiprocess.Process):
                     end_pos_x, end_pos_y = self.move_to_screen_pos(move[2] + str(target_rank))
                 else:
                     end_pos_x, end_pos_y = self.move_to_screen_pos(move[2:4])
-                pyautogui.moveTo(x=end_pos_x, y=end_pos_y)
-                pyautogui.click(button='left')
+                self._human_click(end_pos_x, end_pos_y)
 
     def wait_for_gui_to_delete(self):
         while self.pipe.recv() != "DELETE":
