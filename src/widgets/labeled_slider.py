@@ -1,15 +1,7 @@
-"""
-Labeled Slider Widget - Slider with label and live value display
-"""
 from PyQt6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QLabel, QSlider
 from PyQt6.QtCore import Qt, pyqtSignal
 
-
 class LabeledSlider(QWidget):
-    """
-    A slider with a label and a value display that updates in real-time.
-    Supports both integer and decimal values.
-    """
 
     valueChanged = pyqtSignal(float)
 
@@ -36,12 +28,10 @@ class LabeledSlider(QWidget):
             self._setup_vertical(label, min_val, max_val, default_val)
 
     def _setup_horizontal(self, label: str, min_val: float, max_val: float, default_val: float):
-        """Setup horizontal slider layout"""
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        # Top row: label and value
         top_layout = QHBoxLayout()
         top_layout.setContentsMargins(0, 0, 0, 0)
 
@@ -54,11 +44,10 @@ class LabeledSlider(QWidget):
 
         layout.addLayout(top_layout)
 
-        # Slider
         self.slider = QSlider(Qt.Orientation.Horizontal)
         self.slider.setMinimum(int(min_val * self.multiplier))
         self.slider.setMaximum(int(max_val * self.multiplier))
-        # Set step size for keyboard/click increments
+
         self.slider.setSingleStep(int(self.step * self.multiplier))
         self.slider.setPageStep(int(self.step * self.multiplier))
         self.slider.setTickInterval(int(self.step * self.multiplier))
@@ -71,25 +60,21 @@ class LabeledSlider(QWidget):
         self.slider.valueChanged.connect(self._on_value_changed)
         layout.addWidget(self.slider)
 
-        # Initialize value display
         self._update_value_display()
 
     def _setup_vertical(self, label: str, min_val: float, max_val: float, default_val: float):
-        """Setup vertical slider layout"""
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        # Label
         self.label = QLabel(label)
         self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.label)
 
-        # Slider
         self.slider = QSlider(Qt.Orientation.Vertical)
         self.slider.setMinimum(int(min_val * self.multiplier))
         self.slider.setMaximum(int(max_val * self.multiplier))
-        # Set step size for keyboard/click increments
+
         self.slider.setSingleStep(int(self.step * self.multiplier))
         self.slider.setPageStep(int(self.step * self.multiplier))
         self.slider.setTickInterval(int(self.step * self.multiplier))
@@ -102,17 +87,14 @@ class LabeledSlider(QWidget):
         self.slider.valueChanged.connect(self._on_value_changed)
         layout.addWidget(self.slider, 1, Qt.AlignmentFlag.AlignCenter)
 
-        # Value label
         self.value_label = QLabel()
         self.value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.value_label)
 
-        # Initialize value display
         self._update_value_display()
 
     def _on_value_changed(self, value: int):
-        """Handle slider value change - snaps to step increments"""
-        # Snap to nearest step
+
         step_int = int(self.step * self.multiplier)
         if step_int > 1:
             min_val = self.slider.minimum()
@@ -128,7 +110,6 @@ class LabeledSlider(QWidget):
         self.valueChanged.emit(real_value)
 
     def _update_value_display(self):
-        """Update the value label text"""
         real_value = self.slider.value() / self.multiplier
         if self.step >= 1:
             text = f"{int(real_value)}{self.suffix}"
@@ -138,15 +119,12 @@ class LabeledSlider(QWidget):
         self.value_label.setText(text)
 
     def value(self) -> float:
-        """Get the current value"""
         return self.slider.value() / self.multiplier
 
     def setValue(self, value: float):
-        """Set the slider value"""
         self.slider.setValue(int(value * self.multiplier))
 
     def setEnabled(self, enabled: bool):
-        """Enable or disable the slider"""
         super().setEnabled(enabled)
         self.slider.setEnabled(enabled)
         self.label.setEnabled(enabled)

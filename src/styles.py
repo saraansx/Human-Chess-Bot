@@ -1,45 +1,33 @@
-"""
-PawnBit Dark Theme Styles
-Modern neutral dark color palette and Qt Style Sheets
-"""
-
-# Color Palette - Modern Neutral Dark Theme
 COLORS = {
-    # Base colors - Charcoal/Dark Gray
+
     "background": "#121212",
     "surface": "#1e1e1e",
     "surface_hover": "#2a2a2a",
     "surface_border": "#333333",
 
-    # Text colors
     "text_primary": "#e4e4e7",
     "text_secondary": "#a1a1aa",
     "text_disabled": "#52525b",
 
-    # Accent colors - Teal/Cyan
     "accent": "#14b8a6",
     "accent_hover": "#2dd4bf",
     "accent_pressed": "#0d9488",
 
-    # Status colors
     "success": "#22c55e",
     "error": "#ef4444",
     "warning": "#f59e0b",
     "neutral": "#71717a",
 
-    # Evaluation colors
     "eval_positive": "#22c55e",
     "eval_negative": "#ef4444",
     "eval_neutral": "#a1a1aa",
 
-    # Table colors
     "table_header": "#272727",
     "table_row_alt": "#1a1a1a",
     "table_row": "#1e1e1e",
     "table_selection": "#14b8a6",
 }
 
-# Main application stylesheet
 MAIN_STYLESHEET = """
 /* Main Window */
 QMainWindow, QWidget#centralWidget {

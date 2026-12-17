@@ -1,7 +1,3 @@
-"""
-PawnBit Modern GUI - PyQt6 Implementation
-A modern dark-themed interface for the chess bot
-"""
 import os
 import sys
 
@@ -29,21 +25,17 @@ from stockfish_bot import StockfishBot
 from stockfish_manager import is_stockfish_installed, get_stockfish_path, verify_stockfish
 from overlay import run as run_overlay
 
-
 class MainWindow(QMainWindow):
-    """Main application window"""
 
     def __init__(self):
         super().__init__()
 
-        # State variables
         self.running = False
         self.opening_browser = False
         self.browser_open = False
         self.stockfish_path = ""
         self.match_moves = []
 
-        # Process and IPC
         self.chrome = None
         self.chrome_url = None
         self.chrome_session_id = None
@@ -52,36 +44,28 @@ class MainWindow(QMainWindow):
         self.overlay_process = None
         self.overlay_queue = None
 
-        # Signals for thread-safe communication
         self.signals = GUISignals()
         self._connect_signals()
 
-        # Setup UI
         self._setup_window()
         self._setup_ui()
         self._setup_workers()
 
-        # Check for existing Stockfish installation
         self._check_auto_stockfish()
 
     def _setup_window(self):
-        """Configure main window properties"""
         self.setWindowTitle("PawnBit Chess Bot")
         self.setMinimumSize(800, 700)
 
-        # Set window icon
         icon_path = os.path.join(os.path.dirname(__file__), "assets", "pawn_32x32.png")
         if os.path.exists(icon_path):
             self.setWindowIcon(QIcon(icon_path))
 
-        # Apply dark theme
         self.setStyleSheet(MAIN_STYLESHEET)
 
-        # Start with window on top
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
 
     def _setup_ui(self):
-        """Setup the main UI layout"""
         central_widget = QWidget()
         central_widget.setObjectName("centralWidget")
         self.setCentralWidget(central_widget)
@@ -90,21 +74,17 @@ class MainWindow(QMainWindow):
         main_layout.setContentsMargins(16, 16, 16, 16)
         main_layout.setSpacing(16)
 
-        # Status bar at top
         self.status_card = StatusCard()
         main_layout.addWidget(self.status_card)
 
-        # Content area (3 columns)
         content_layout = QHBoxLayout()
         content_layout.setSpacing(16)
 
-        # Left column
         left_column = QVBoxLayout()
         left_column.setSpacing(12)
         self._setup_left_column(left_column)
         content_layout.addLayout(left_column)
 
-        # Middle column (in scroll area to handle overflow)
         middle_scroll = QScrollArea()
         middle_scroll.setWidgetResizable(True)
         middle_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -114,27 +94,24 @@ class MainWindow(QMainWindow):
         middle_widget = QWidget()
         middle_column = QVBoxLayout(middle_widget)
         middle_column.setSpacing(12)
-        middle_column.setContentsMargins(0, 0, 8, 0)  # Right margin for scrollbar
+        middle_column.setContentsMargins(0, 0, 8, 0)
         self._setup_middle_column(middle_column)
 
         middle_scroll.setWidget(middle_widget)
         middle_scroll.setMinimumWidth(250)
         content_layout.addWidget(middle_scroll)
 
-        # Right column (moves table)
         right_column = QVBoxLayout()
         right_column.setSpacing(12)
         self._setup_right_column(right_column)
-        content_layout.addLayout(right_column, 1)  # Give it stretch
+        content_layout.addLayout(right_column, 1)
 
         main_layout.addLayout(content_layout, 1)
 
     def _setup_left_column(self, layout):
-        """Setup the left column with connection and modes"""
-        # Connection Card
+
         connection_card = Card("Connection")
 
-        # Website selection
         website_layout = QVBoxLayout()
         website_label = QLabel("Website")
         website_label.setObjectName("muted")
@@ -153,12 +130,10 @@ class MainWindow(QMainWindow):
 
         connection_card.addSpacing(8)
 
-        # Browser button
         self.browser_btn = QPushButton("Open Browser")
         self.browser_btn.clicked.connect(self._on_open_browser)
         connection_card.addWidget(self.browser_btn)
 
-        # Start/Stop button
         self.start_btn = QPushButton("Start")
         self.start_btn.setObjectName("primary")
         self.start_btn.setEnabled(False)
@@ -167,7 +142,6 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(connection_card)
 
-        # Play Modes Card
         modes_card = Card("Play Modes")
 
         self.manual_mode_cb = QCheckBox("Manual Mode")
@@ -193,7 +167,6 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(modes_card)
 
-        # Timing Card
         timing_card = Card("Timing")
         self.latency_slider = LabeledSlider(
             "Mouse Latency",
@@ -209,11 +182,9 @@ class MainWindow(QMainWindow):
         layout.addStretch()
 
     def _setup_middle_column(self, layout):
-        """Setup the middle column with engine settings"""
-        # Engine Card
+
         engine_card = Card("Engine Settings")
 
-        # Slow Mover
         slow_layout = QHBoxLayout()
         slow_label = QLabel("Slow Mover")
         self.slow_mover_spin = QSpinBox()
@@ -224,7 +195,6 @@ class MainWindow(QMainWindow):
         slow_layout.addWidget(self.slow_mover_spin)
         engine_card.addLayout(slow_layout)
 
-        # Skill Level
         self.skill_slider = LabeledSlider(
             "Skill Level",
             min_val=0,
@@ -234,7 +204,6 @@ class MainWindow(QMainWindow):
         )
         engine_card.addWidget(self.skill_slider)
 
-        # Depth
         self.depth_slider = LabeledSlider(
             "Depth",
             min_val=1,
@@ -244,7 +213,6 @@ class MainWindow(QMainWindow):
         )
         engine_card.addWidget(self.depth_slider)
 
-        # Memory
         memory_layout = QHBoxLayout()
         memory_label = QLabel("Memory")
         self.memory_spin = QSpinBox()
@@ -257,7 +225,6 @@ class MainWindow(QMainWindow):
         memory_layout.addWidget(memory_unit)
         engine_card.addLayout(memory_layout)
 
-        # CPU Threads
         threads_layout = QHBoxLayout()
         threads_label = QLabel("CPU Threads")
         self.threads_spin = QSpinBox()
@@ -270,7 +237,6 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(engine_card)
 
-        # Stockfish Card
         stockfish_card = Card("Stockfish")
 
         btn_layout = QHBoxLayout()
@@ -289,10 +255,8 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(stockfish_card)
 
-        # Human Mode Settings Card
         self.human_mode_card = Card("Human Mode Settings")
 
-        # ELO Slider (Maia-1 has weights at 100-point intervals: 1100-1900)
         self.maia_elo_slider = LabeledSlider(
             "Maia ELO",
             min_val=1100,
@@ -302,7 +266,6 @@ class MainWindow(QMainWindow):
         )
         self.human_mode_card.addWidget(self.maia_elo_slider)
 
-        # Time Control Selection
         tc_layout = QHBoxLayout()
         tc_label = QLabel("Time Control")
         self.maia_tc_group = QButtonGroup(self)
@@ -317,16 +280,13 @@ class MainWindow(QMainWindow):
         tc_layout.addWidget(self.maia_blitz_radio)
         self.human_mode_card.addLayout(tc_layout)
 
-        # GPU Checkbox
         self.maia_gpu_cb = QCheckBox("Use GPU (if available)")
         self.maia_gpu_cb.setChecked(True)
         self.human_mode_card.addWidget(self.maia_gpu_cb)
 
-        # Initially hidden
         self.human_mode_card.setVisible(False)
         layout.addWidget(self.human_mode_card)
 
-        # Misc Card
         misc_card = Card("Misc")
         self.topmost_cb = QCheckBox("Window stays on top")
         self.topmost_cb.setChecked(True)
@@ -337,8 +297,7 @@ class MainWindow(QMainWindow):
         layout.addStretch()
 
     def _setup_right_column(self, layout):
-        """Setup the right column with moves table"""
-        # Moves Card
+
         moves_card = Card("Moves")
         moves_card.setSpacing(8)
 
@@ -353,7 +312,6 @@ class MainWindow(QMainWindow):
         layout.addWidget(moves_card)
 
     def _connect_signals(self):
-        """Connect custom signals to slots"""
         self.signals.bot_started.connect(self._on_bot_started)
         self.signals.bot_stopped.connect(self._on_bot_stopped)
         self.signals.browser_closed.connect(self._on_browser_closed)
@@ -373,29 +331,25 @@ class MainWindow(QMainWindow):
         self.signals.key_stop_pressed.connect(self._on_key_stop)
 
     def _setup_workers(self):
-        """Setup background worker threads"""
-        # Process checker
+
         self.process_checker_thread = QThread()
         self.process_checker = ProcessCheckerWorker(self.signals)
         self.process_checker.moveToThread(self.process_checker_thread)
         self.process_checker_thread.started.connect(self.process_checker.run)
         self.process_checker_thread.start()
 
-        # Browser checker
         self.browser_checker_thread = QThread()
         self.browser_checker = BrowserCheckerWorker(self.signals)
         self.browser_checker.moveToThread(self.browser_checker_thread)
         self.browser_checker_thread.started.connect(self.browser_checker.run)
         self.browser_checker_thread.start()
 
-        # Pipe communicator
         self.pipe_comm_thread = QThread()
         self.pipe_comm = PipeCommunicatorWorker(self.signals)
         self.pipe_comm.moveToThread(self.pipe_comm_thread)
         self.pipe_comm_thread.started.connect(self.pipe_comm.run)
         self.pipe_comm_thread.start()
 
-        # Keyboard listener
         self.keyboard_thread = QThread()
         self.keyboard_listener = KeyboardListenerWorker(self.signals)
         self.keyboard_listener.moveToThread(self.keyboard_thread)
@@ -403,7 +357,6 @@ class MainWindow(QMainWindow):
         self.keyboard_thread.start()
 
     def _check_auto_stockfish(self):
-        """Check if Stockfish is already installed"""
         if is_stockfish_installed():
             path = get_stockfish_path()
             if path and verify_stockfish(path):
@@ -411,10 +364,7 @@ class MainWindow(QMainWindow):
                 self.stockfish_path_label.setText(f"(Auto) {path}")
                 self.download_sf_btn.setText("Reinstall")
 
-    # ==================== Event Handlers ====================
-
     def _on_open_browser(self):
-        """Handle Open Browser button click"""
         if self.opening_browser:
             return
 
@@ -422,12 +372,11 @@ class MainWindow(QMainWindow):
         self.browser_btn.setEnabled(False)
         self.browser_btn.setText("Opening...")
 
-        # Use persistent profile directory to save login sessions
         profile_dir = os.path.join(os.path.expanduser("~"), ".pawnbit", "chrome_profile")
         os.makedirs(profile_dir, exist_ok=True)
 
         try:
-            # SeleniumBase UC mode: patched chromedriver, no cdc_* / navigator.webdriver tells
+
             self.chrome = UCDriver(
                 uc=True,
                 headless=False,
@@ -443,28 +392,23 @@ class MainWindow(QMainWindow):
             )
             return
 
-        # Navigate to selected website
         if self.chesscom_radio.isChecked():
             self.chrome.get("https://www.chess.com")
         else:
             self.chrome.get("https://lichess.org")
 
-        # Store session info
         self.chrome_url = self.chrome.command_executor._url
         self.chrome_session_id = self.chrome.session_id
 
-        # Update UI
         self.browser_btn.setText("Browser Open")
         self.start_btn.setEnabled(True)
         self.browser_open = True
         self.opening_browser = False
 
-        # Setup browser monitoring
         self.browser_checker.set_chrome(self.chrome)
         self.keyboard_listener.set_browser_open(True)
 
     def _on_start_stop(self):
-        """Handle Start/Stop button click"""
         print(f"[DEBUG] Start/Stop clicked. running={self.running}")
         if self.running:
             self._stop_bot()
@@ -472,39 +416,30 @@ class MainWindow(QMainWindow):
             self._start_bot()
 
     def _start_bot(self):
-        """Start the chess bot"""
         print("[DEBUG] _start_bot called")
 
-        # Clear moves from previous game
         self.match_moves = []
         self.moves_table.clear_moves()
         self.status_card.reset()
 
-        # Validate slow mover
         slow_mover = self.slow_mover_spin.value()
         if slow_mover < 10 or slow_mover > 1000:
             QMessageBox.warning(self, "Invalid Value", "Slow Mover must be between 10 and 1000")
             return
 
-        # Validate stockfish path
         if not self.stockfish_path:
             QMessageBox.warning(self, "No Stockfish", "Please select or download Stockfish first.")
             return
 
-        # Check mode compatibility
-        # Update UI
         self.start_btn.setText("Starting...")
         self.start_btn.setEnabled(False)
 
-        # Create communication channels
         parent_conn, child_conn = multiprocess.Pipe()
         self.stockfish_bot_pipe = parent_conn
         self.overlay_queue = multiprocess.Queue()
 
-        # Get website
         website = "chesscom" if self.chesscom_radio.isChecked() else "lichess"
 
-        # Create and start StockfishBot process
         self.stockfish_bot_process = StockfishBot(
             pipe=child_conn,
             overlay_queue=self.overlay_queue,
@@ -527,29 +462,24 @@ class MainWindow(QMainWindow):
         )
         self.stockfish_bot_process.start()
 
-        # Create and start overlay process
         self.overlay_process = multiprocess.Process(
             target=run_overlay,
             args=(self.overlay_queue,)
         )
         self.overlay_process.start()
 
-        # Update workers
         self.process_checker.set_process(self.stockfish_bot_process)
         self.pipe_comm.set_pipe(self.stockfish_bot_pipe)
 
         self.running = True
 
     def _stop_bot(self):
-        """Stop the chess bot"""
         print("[DEBUG] _stop_bot called")
 
-        # Kill overlay
         if self.overlay_process and self.overlay_process.is_alive():
             self.overlay_process.kill()
             self.overlay_process = None
 
-        # Send delete command and kill bot
         if self.stockfish_bot_pipe:
             try:
                 self.stockfish_bot_pipe.send("DELETE")
@@ -560,7 +490,6 @@ class MainWindow(QMainWindow):
             self.stockfish_bot_process.kill()
             self.stockfish_bot_process = None
 
-        # Close pipe
         if self.stockfish_bot_pipe:
             try:
                 self.stockfish_bot_pipe.close()
@@ -568,11 +497,9 @@ class MainWindow(QMainWindow):
                 pass
             self.stockfish_bot_pipe = None
 
-        # Update workers
         self.process_checker.set_process(None)
         self.pipe_comm.set_pipe(None)
 
-        # Reset UI
         self.running = False
         self.start_btn.setText("Start")
         self.start_btn.setObjectName("primary")
@@ -584,29 +511,24 @@ class MainWindow(QMainWindow):
         print(f"[DEBUG] _stop_bot completed. running={self.running}")
 
     def _on_manual_mode_changed(self, state):
-        """Handle manual mode checkbox change"""
         self.manual_hint.setVisible(state == Qt.CheckState.Checked.value)
 
     def _on_human_mode_changed(self, state):
-        """Handle human mode checkbox change"""
         is_enabled = state == Qt.CheckState.Checked.value
         self.human_mode_hint.setVisible(is_enabled)
         self.human_mode_card.setVisible(is_enabled)
 
-        # Disable Stockfish-specific settings when Human Mode is active
         self.skill_slider.setEnabled(not is_enabled)
         self.depth_slider.setEnabled(not is_enabled)
 
-        # Adjust window size to accommodate Human Mode Settings card
         if is_enabled:
-            # Expand window to fit all content without scrolling
+
             self.resize(self.width(), 950)
         else:
-            # Shrink back to default
+
             self.resize(self.width(), 700)
 
     def _on_topmost_changed(self, state):
-        """Handle stay on top checkbox change"""
         self.setWindowFlag(
             Qt.WindowType.WindowStaysOnTopHint,
             state == Qt.CheckState.Checked.value
@@ -614,7 +536,6 @@ class MainWindow(QMainWindow):
         self.show()
 
     def _on_select_stockfish(self):
-        """Handle Select Stockfish button click"""
         path, _ = QFileDialog.getOpenFileName(
             self,
             "Select Stockfish Executable",
@@ -626,11 +547,9 @@ class MainWindow(QMainWindow):
             self.stockfish_path_label.setText(path)
 
     def _on_download_stockfish(self):
-        """Handle Auto Download button click"""
         self.download_sf_btn.setEnabled(False)
         self.download_sf_btn.setText("Downloading...")
 
-        # Create progress dialog
         self.progress_dialog = QProgressDialog(
             "Downloading Stockfish...", None, 0, 100, self
         )
@@ -640,7 +559,6 @@ class MainWindow(QMainWindow):
         self.progress_dialog.setAutoReset(False)
         self.progress_dialog.show()
 
-        # Start download worker
         self.download_thread = QThread()
         self.download_worker = DownloadWorker(self.signals)
         self.download_worker.moveToThread(self.download_thread)
@@ -648,7 +566,6 @@ class MainWindow(QMainWindow):
         self.download_thread.start()
 
     def _on_export_pgn(self):
-        """Handle Export PGN button click"""
         if not self.moves_table.get_moves():
             QMessageBox.information(self, "No Moves", "No moves to export.")
             return
@@ -667,11 +584,8 @@ class MainWindow(QMainWindow):
             except Exception as e:
                 QMessageBox.critical(self, "Error", f"Failed to save PGN:\n{str(e)}")
 
-    # ==================== Signal Slots ====================
-
     @pyqtSlot()
     def _on_bot_started(self):
-        """Handle bot started signal"""
         self.running = True
         self.start_btn.setText("Stop")
         self.start_btn.setObjectName("danger")
@@ -683,12 +597,10 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot()
     def _on_bot_stopped(self):
-        """Handle bot stopped signal"""
         self._stop_bot()
 
     @pyqtSlot()
     def _on_browser_closed(self):
-        """Handle browser closed signal"""
         self.browser_open = False
         self.keyboard_listener.set_browser_open(False)
         self.browser_btn.setText("Open Browser")
@@ -701,7 +613,6 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot()
     def _on_restart_requested(self):
-        """Handle restart request from bot"""
         if self.stockfish_bot_pipe:
             try:
                 self.stockfish_bot_pipe.send("DELETE")
@@ -710,26 +621,22 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot(str)
     def _on_single_move(self, move: str):
-        """Handle single move from bot"""
         self.match_moves.append(move)
         self.moves_table.add_move(move)
 
     @pyqtSlot(list)
     def _on_multiple_moves(self, moves: list):
-        """Handle multiple moves from bot"""
         self.match_moves = moves
         self.moves_table.set_moves(moves)
 
     @pyqtSlot()
     def _on_clear_moves(self):
-        """Handle clear moves signal"""
         self.match_moves = []
         self.moves_table.clear_moves()
 
     @pyqtSlot(str, str, str, str, str)
     def _on_eval_updated(self, eval_str: str, wdl_str: str, material_str: str,
                          bot_acc: str, opp_acc: str):
-        """Handle evaluation update from bot"""
         self.status_card.set_eval(eval_str)
         self.status_card.set_wdl(wdl_str)
         self.status_card.set_material(material_str)
@@ -738,21 +645,18 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot(str, str)
     def _on_error(self, title: str, message: str):
-        """Handle error signal"""
         QMessageBox.critical(self, title, message)
         if self.running:
             self._stop_bot()
 
     @pyqtSlot(int, str)
     def _on_download_progress(self, percent: int, message: str):
-        """Handle download progress update"""
         if hasattr(self, 'progress_dialog'):
             self.progress_dialog.setValue(percent)
             self.progress_dialog.setLabelText(message)
 
     @pyqtSlot(str)
     def _on_download_complete(self, path: str):
-        """Handle download completion"""
         if hasattr(self, 'progress_dialog'):
             self.progress_dialog.close()
 
@@ -776,27 +680,21 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot()
     def _on_key_start(self):
-        """Handle keyboard start shortcut"""
         if not self.running and self.browser_open:
             self._start_bot()
 
     @pyqtSlot()
     def _on_key_stop(self):
-        """Handle keyboard stop shortcut"""
         if self.running:
             self._stop_bot()
 
-    # ==================== Window Events ====================
-
     def closeEvent(self, event):
-        """Handle window close"""
-        # Stop all workers
+
         self.process_checker.stop()
         self.browser_checker.stop()
         self.pipe_comm.stop()
         self.keyboard_listener.stop()
 
-        # Wait for threads
         self.process_checker_thread.quit()
         self.browser_checker_thread.quit()
         self.pipe_comm_thread.quit()
@@ -807,11 +705,9 @@ class MainWindow(QMainWindow):
         self.pipe_comm_thread.wait(1000)
         self.keyboard_thread.wait(1000)
 
-        # Stop bot if running
         if self.running:
             self._stop_bot()
 
-        # Close browser
         if self.chrome:
             try:
                 self.chrome.quit()
@@ -820,13 +716,10 @@ class MainWindow(QMainWindow):
 
         event.accept()
 
-
 def main():
-    """Application entry point"""
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
 
-    # Set application-wide font
     font = QFont("Segoe UI", 10)
     app.setFont(font)
 
@@ -834,7 +727,6 @@ def main():
     window.show()
 
     sys.exit(app.exec())
-
 
 if __name__ == "__main__":
     main()

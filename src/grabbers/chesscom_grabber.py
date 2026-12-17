@@ -4,21 +4,18 @@ import time
 
 from grabbers.grabber import Grabber
 
-
 class ChesscomGrabber(Grabber):
     def __init__(self, chrome_url, chrome_session_id):
         super().__init__(chrome_url, chrome_session_id)
-        # The moves_list is now initialized in the base class
-        self._last_board_type = None  # Track board type to detect game switches
-        self._current_game_id = None  # Track game ID from URL to detect game switches
-        self._empty_visible_moves_count = 0  # Debounce empty move list during UI refreshes
+
+        self._last_board_type = None
+        self._current_game_id = None
+        self._empty_visible_moves_count = 0
 
     def update_board_elem(self):
-        """Find the active board element, checking visibility to handle page transitions."""
         self._board_elem = None
         current_board_type = None
 
-        # Check board-single first (online/human games) - more common use case
         try:
             elem = self.chrome.find_element(By.XPATH, "//*[@id='board-single']")
             if elem.is_displayed():
@@ -27,7 +24,6 @@ class ChesscomGrabber(Grabber):
         except (NoSuchElementException, StaleElementReferenceException):
             pass
 
-        # Check board-play-computer (bot games)
         if self._board_elem is None:
             try:
                 elem = self.chrome.find_element(By.XPATH, "//*[@id='board-play-computer']")
@@ -37,7 +33,6 @@ class ChesscomGrabber(Grabber):
             except (NoSuchElementException, StaleElementReferenceException):
                 pass
 
-        # Fallback: try board-vs-personality (some bot modes)
         if self._board_elem is None:
             try:
                 elem = self.chrome.find_element(By.XPATH, "//*[@id='board-vs-personality']")
@@ -47,7 +42,6 @@ class ChesscomGrabber(Grabber):
             except (NoSuchElementException, StaleElementReferenceException):
                 pass
 
-        # If board type changed, reset moves list (switching between game types)
         if current_board_type is not None and self._last_board_type is not None:
             if current_board_type != self._last_board_type:
                 print(f"[DEBUG] Board type changed from {self._last_board_type} to {current_board_type}, resetting moves")
@@ -69,7 +63,6 @@ class ChesscomGrabber(Grabber):
         return f"{file_char}{rank_num}"
 
     def is_starting_position(self):
-        """Return True if the visible board shows the standard starting position."""
         try:
             board = self._board_elem
             if board is None or not board.is_displayed():
@@ -117,10 +110,9 @@ class ChesscomGrabber(Grabber):
         return True
 
     def is_white(self):
-        # Find the square names list from the VISIBLE board
+
         square_names = None
 
-        # Try board-single first (human games)
         try:
             board = self.chrome.find_element(By.XPATH, "//*[@id='board-single']")
             if board.is_displayed():
@@ -130,7 +122,6 @@ class ChesscomGrabber(Grabber):
         except (NoSuchElementException, StaleElementReferenceException, IndexError):
             pass
 
-        # Try board-play-computer (bot games)
         if square_names is None:
             try:
                 board = self.chrome.find_element(By.XPATH, "//*[@id='board-play-computer']")
@@ -140,7 +131,6 @@ class ChesscomGrabber(Grabber):
             except (NoSuchElementException, StaleElementReferenceException):
                 pass
 
-        # Try board-vs-personality (some bot modes)
         if square_names is None:
             try:
                 board = self.chrome.find_element(By.XPATH, "//*[@id='board-vs-personality']")
@@ -153,7 +143,6 @@ class ChesscomGrabber(Grabber):
         if square_names is None:
             return None
 
-        # Find the square with the smallest x and biggest y values (bottom left number)
         elem = None
         min_x = None
         max_y = None
@@ -167,33 +156,25 @@ class ChesscomGrabber(Grabber):
                 max_y = y
                 elem = name_element
 
-        # Use this square to determine whether the player is white or black
         num = elem.text
         return num == "1"
 
     def is_game_over(self):
-        """Check if game-over modal is visible by looking for actual game-over content.
-
-        More reliable than just checking for container classes, which may exist
-        on the page even when hidden.
-        """
         try:
-            # Strategy 1: Look for visible "New Game" or "Rematch" buttons
-            # These only appear in the game-over modal
+
             buttons = self.chrome.find_elements(By.CSS_SELECTOR, "button")
             for button in buttons:
                 try:
                     if button.is_displayed():
                         text = button.text.lower()
-                        # If we see "new" and a time control, or "rematch", game is over
+
                         if ("new" in text and ("min" in text or "game" in text)) or "rematch" in text:
                             return True
                 except StaleElementReferenceException:
                     continue
 
-            # Strategy 2: Look for game-over header text (wins/lost/draw)
             try:
-                # Chess.com shows "You won", "You lost", "Draw", etc. in game-over modal
+
                 headers = self.chrome.find_elements(By.CSS_SELECTOR, ".game-over-header-component, .game-over-header-content, [class*='game-over'] h3, [class*='game-over'] h2")
                 for header in headers:
                     try:
@@ -206,7 +187,6 @@ class ChesscomGrabber(Grabber):
             except NoSuchElementException:
                 pass
 
-            # Strategy 3: Check for visible modal with game-over buttons component
             try:
                 buttons_component = self.chrome.find_element(By.CLASS_NAME, "game-over-buttons-component")
                 if buttons_component.is_displayed():
@@ -220,19 +200,17 @@ class ChesscomGrabber(Grabber):
         return False
 
     def get_current_game_id(self):
-        """Extract game ID from Chess.com URL to detect game changes."""
         try:
             url = self.chrome.current_url
-            # Live games: chess.com/game/live/123456789
+
             if "/game/live/" in url:
                 game_id = url.split("/game/live/")[-1].split("?")[0].split("/")[0]
                 return f"live_{game_id}"
-            # Computer games: chess.com/play/computer
+
             elif "/play/computer" in url:
-                # For computer games, use a timestamp-based ID since URL doesn't change
-                # We'll rely on board type changes for these
+
                 return "computer"
-            # Bot games with personality: chess.com/play/computer/...
+
             elif "/computer/" in url:
                 return "computer"
         except Exception:
@@ -240,7 +218,6 @@ class ChesscomGrabber(Grabber):
         return None
 
     def _get_visible_move_list_container(self):
-        """Get the move list container that is actually visible on screen."""
         selectors = [
             "play-controller-scrollable",
             "mode-swap-move-list-wrapper-component"
@@ -259,11 +236,10 @@ class ChesscomGrabber(Grabber):
         return None
 
     def reset_moves_list(self):
-        """Reset the moves list when a new game starts"""
         self.moves_list = {}
-        self._current_game_id = None  # Clear game ID so next call re-detects
+        self._current_game_id = None
         self._empty_visible_moves_count = 0
-        # Also clear data-processed attributes from the DOM to force fresh read
+
         try:
             self.chrome.execute_script("""
                 document.querySelectorAll('[data-processed]').forEach(el => {
@@ -274,12 +250,12 @@ class ChesscomGrabber(Grabber):
             pass
 
     def get_move_list(self):
-        # Check if game changed via URL (most reliable for live games)
+
         new_game_id = self.get_current_game_id()
         if new_game_id and self._current_game_id and new_game_id != self._current_game_id:
             print(f"[DEBUG] Game ID changed: {self._current_game_id} -> {new_game_id}, resetting moves")
-            self.moves_list = {}  # Direct reset without clearing game ID yet
-            # Clear data-processed attributes
+            self.moves_list = {}
+
             try:
                 self.chrome.execute_script("""
                     document.querySelectorAll('[data-processed]').forEach(el => {
@@ -290,15 +266,12 @@ class ChesscomGrabber(Grabber):
                 pass
         self._current_game_id = new_game_id
 
-        # Find ONLY the visible move list container (not hidden old game containers)
         move_list_elem = self._get_visible_move_list_container()
         if move_list_elem is None:
             return None
 
-        # Get all move nodes from this visible container
         all_moves_in_container = move_list_elem.find_elements(By.CSS_SELECTOR, "div.node[data-node]")
 
-        # Filter to only moves that are actually visible (not hidden old game moves)
         visible_moves = []
         for m in all_moves_in_container:
             try:
@@ -307,8 +280,6 @@ class ChesscomGrabber(Grabber):
             except StaleElementReferenceException:
                 continue
 
-        # Check if we're in a new game by looking at the number of visible moves
-        # If there are no visible moves but we have moves in our list, we're in a new game
         if len(visible_moves) == 0 and self.moves_list:
             self._empty_visible_moves_count += 1
             if self._empty_visible_moves_count >= 3:
@@ -318,12 +289,11 @@ class ChesscomGrabber(Grabber):
         else:
             self._empty_visible_moves_count = 0
 
-        # Select moves to process
         if not self.moves_list:
-            # If the moves list is empty, process all visible moves
+
             moves = visible_moves
         else:
-            # If the moves list is not empty, find only the new unprocessed visible moves
+
             moves = []
             for m in visible_moves:
                 try:
@@ -338,23 +308,20 @@ class ChesscomGrabber(Grabber):
             except StaleElementReferenceException:
                 continue
 
-            # Check if it is indeed a move
             if "white-move" in move_class or "black-move" in move_class:
-                # Check if it has a figure - try multiple strategies
+
                 figure = None
 
-                # Strategy 1: Look for data-figurine attribute
                 try:
                     figurine_elem = move.find_element(By.CSS_SELECTOR, "[data-figurine]")
                     figure = figurine_elem.get_attribute("data-figurine")
                 except (NoSuchElementException, StaleElementReferenceException):
                     pass
 
-                # Strategy 2: Look for piece class on a span (Chess.com sometimes uses this)
                 if figure is None:
                     try:
                         piece_span = move.find_element(By.CSS_SELECTOR, "span.piece-wrapper, span[class*='piece']")
-                        # Try to get the piece from the span's class or content
+
                         piece_class = piece_span.get_attribute("class") or ""
                         for piece in ["K", "Q", "R", "B", "N"]:
                             if piece.lower() in piece_class.lower():
@@ -363,42 +330,38 @@ class ChesscomGrabber(Grabber):
                     except (NoSuchElementException, StaleElementReferenceException):
                         pass
 
-                # Strategy 3: Check if move text starts with a piece letter (fallback)
                 try:
                     move_text = move.text.strip()
                 except StaleElementReferenceException:
                     continue
 
                 if figure is None and move_text:
-                    # If move starts with uppercase letter that's a piece, extract it
+
                     if move_text[0] in "KQRBN":
                         figure = move_text[0]
-                        move_text = move_text[1:]  # Remove the piece from move_text
+                        move_text = move_text[1:]
 
-                # Build the final move notation
                 if figure is None:
-                    # Pawn move or castling
+
                     final_move = move_text
                 elif "=" in move_text:
-                    # Promotion - piece goes after the move
+
                     final_move = move_text + figure
-                    # If the move is a check, add the + at the end
+
                     if "+" in final_move:
                         final_move = final_move.replace("+", "") + "+"
                     if "#" in final_move:
                         final_move = final_move.replace("#", "") + "#"
                 else:
-                    # Regular piece move - piece goes before
+
                     final_move = figure + move_text
 
-                # Store the move
                 try:
                     node_id = move.get_attribute("data-node")
                     self.moves_list[node_id] = final_move
                 except StaleElementReferenceException:
                     continue
 
-                # Mark the move as processed
                 try:
                     self.chrome.execute_script("arguments[0].setAttribute('data-processed', 'true')", move)
                 except StaleElementReferenceException:
@@ -413,18 +376,13 @@ class ChesscomGrabber(Grabber):
         pass
 
     def click_game_next(self):
-        """Click the 'New Game' button after a game ends on Chess.com.
-        Returns True if click succeeded, False otherwise.
-        """
         max_attempts = 3
         for attempt in range(max_attempts):
             try:
-                time.sleep(0.5)  # Wait for modal to stabilize
+                time.sleep(0.5)
 
-                # Try multiple button finding strategies
                 new_game_button = None
 
-                # Strategy 1: Buttons with "New" text
                 try:
                     buttons = self.chrome.find_elements(By.CSS_SELECTOR, "button")
                     for button in buttons:
@@ -439,7 +397,6 @@ class ChesscomGrabber(Grabber):
                 except NoSuchElementException:
                     pass
 
-                # Strategy 2: Game-over modal buttons
                 if new_game_button is None:
                     try:
                         modal = self.chrome.find_element(By.CLASS_NAME, "board-modal-container")
@@ -455,7 +412,6 @@ class ChesscomGrabber(Grabber):
                     except NoSuchElementException:
                         pass
 
-                # Strategy 3: game-over-buttons-component
                 if new_game_button is None:
                     try:
                         buttons_container = self.chrome.find_element(By.CLASS_NAME, "game-over-buttons-component")
@@ -470,7 +426,6 @@ class ChesscomGrabber(Grabber):
                     except NoSuchElementException:
                         pass
 
-                # Strategy 4: aria-label
                 if new_game_button is None:
                     try:
                         new_game_button = self.chrome.find_element(
@@ -483,14 +438,13 @@ class ChesscomGrabber(Grabber):
                     self.chrome.execute_script("arguments[0].click();", new_game_button)
                     print(f"[DEBUG] click_game_next: Clicked button on attempt {attempt + 1}")
 
-                    # Verify click worked - wait for modal to disappear
                     time.sleep(1.0)
                     try:
                         modal = self.chrome.find_element(By.CLASS_NAME, "board-modal-container")
                         if not modal.is_displayed():
-                            return True  # Success - modal gone
+                            return True
                     except NoSuchElementException:
-                        return True  # Success - modal gone
+                        return True
 
                     print(f"[DEBUG] click_game_next: Modal still visible, retrying...")
                 else:
