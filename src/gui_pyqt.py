@@ -57,7 +57,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("PawnBit Chess Bot")
         self.setMinimumSize(800, 700)
 
-        icon_path = os.path.join(os.path.dirname(__file__), "assets", "pawn_32x32.png")
+        icon_base = getattr(sys, "_MEIPASS", os.path.dirname(__file__))
+        icon_path = os.path.join(icon_base, "assets", "pawn_32x32.png")
         if os.path.exists(icon_path):
             self.setWindowIcon(QIcon(icon_path))
 
@@ -729,6 +730,24 @@ class MainWindow(QMainWindow):
         event.accept()
 
 def main():
+    import multiprocessing
+    multiprocessing.freeze_support()
+
+    if "--maia-worker" in sys.argv:
+        if sys.stdout is None:
+            try:
+                sys.stdout = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
+            except Exception:
+                sys.stdout = open(os.devnull, "w", encoding="utf-8")
+        if sys.stderr is None:
+            try:
+                sys.stderr = os.fdopen(os.dup(2), "w", encoding="utf-8", buffering=1)
+            except Exception:
+                sys.stderr = open(os.devnull, "w", encoding="utf-8")
+        import maia_worker
+        maia_worker.main()
+        return
+
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
 

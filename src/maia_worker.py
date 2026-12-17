@@ -219,8 +219,11 @@ def calculate_think_time(
     return think_time
 
 def _maia2_save_root() -> str:
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    project_dir = os.path.dirname(script_dir)
+    if getattr(sys, "frozen", False):
+        project_dir = os.path.dirname(os.path.abspath(sys.executable))
+    else:
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        project_dir = os.path.dirname(script_dir)
     return os.path.join(project_dir, "maia2_models")
 
 def _load_maia2(time_control: str, use_gpu: bool):

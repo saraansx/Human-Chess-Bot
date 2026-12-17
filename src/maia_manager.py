@@ -13,24 +13,42 @@ class MaiaProcess:
 
     def start(self) -> bool:
 
-        script_dir = os.path.dirname(os.path.abspath(__file__))
-        worker_path = os.path.join(script_dir, "maia_worker.py")
+        import threading
 
-        if not os.path.exists(worker_path):
-            raise RuntimeError(f"Maia worker script not found: {worker_path}")
+        if getattr(sys, "frozen", False):
+            exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+            cmd = [sys.executable, "--maia-worker"]
+            work_dir = exe_dir
+        else:
+            script_dir = os.path.dirname(os.path.abspath(__file__))
+            worker_path = os.path.join(script_dir, "maia_worker.py")
+            if not os.path.exists(worker_path):
+                raise RuntimeError(f"Maia worker script not found: {worker_path}")
+            cmd = [sys.executable, worker_path]
+            work_dir = script_dir
 
         try:
             self.process = subprocess.Popen(
-                [sys.executable, worker_path],
+                cmd,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
                 bufsize=1,
-                cwd=script_dir
+                cwd=work_dir
             )
         except Exception as e:
             raise RuntimeError(f"Failed to start Maia worker: {e}")
+
+        def _drain_stderr(stream):
+            try:
+                for _ in stream:
+                    pass
+            except Exception:
+                pass
+
+        if self.process.stderr:
+            threading.Thread(target=_drain_stderr, args=(self.process.stderr,), daemon=True).start()
 
         init_params = {
             "elo": self.elo,
@@ -41,9 +59,8 @@ class MaiaProcess:
 
         response = self._receive(timeout=300)
         if response is None:
-            stderr = self.process.stderr.read() if self.process.stderr else ""
             self.stop()
-            raise RuntimeError(f"Maia worker did not respond. Stderr: {stderr}")
+            raise RuntimeError("Maia worker did not respond")
 
         if "error" in response:
             self.stop()
@@ -161,7 +178,10 @@ def get_maia_move(maia_process: MaiaProcess, _prepared, fen: str,
     return maia_process.get_move(fen, elo_self, elo_oppo, move_count)
 
 def is_maia_available() -> bool:
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    project_dir = os.path.dirname(script_dir)
+    if getattr(sys, "frozen", False):
+        project_dir = os.path.dirname(os.path.abspath(sys.executable))
+    else:
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        project_dir = os.path.dirname(script_dir)
 
     return os.path.exists(os.path.join(project_dir, "maia2_models", "rapid_model.pt"))
