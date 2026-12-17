@@ -1,6 +1,6 @@
 multiprocess==0.70.16
-selenium==4.27.1
-seleniumbase>=4.40.0
+selenium>=4.55.0
+seleniumbase>=4.60.3
 PyAutoGUI==0.9.54
 chess==1.10.0
 stockfish==3.28.0
