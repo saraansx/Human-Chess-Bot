@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import time
 
 import multiprocess
 from PyQt6.QtWidgets import (
@@ -25,6 +26,7 @@ from workers import (
 from stockfish_bot import StockfishBot
 from stockfish_manager import is_stockfish_installed, get_stockfish_path, verify_stockfish
 from overlay import run as run_overlay
+from web_server import WebServer
 
 class MainWindow(QMainWindow):
 
@@ -44,6 +46,8 @@ class MainWindow(QMainWindow):
         self.stockfish_bot_process = None
         self.overlay_process = None
         self.overlay_queue = None
+        self.remote_eval = {"eval": "", "wdl": "", "material": "", "bot_acc": "", "opp_acc": ""}
+        self.web_server = None
 
         self.signals = GUISignals()
         self._connect_signals()
@@ -55,6 +59,12 @@ class MainWindow(QMainWindow):
 
         self._setup_window()
         self._setup_ui()
+
+        self.web_server = WebServer(self.signals)
+        self.remote_timer = QTimer(self)
+        self.remote_timer.setInterval(700)
+        self.remote_timer.timeout.connect(self._push_remote_state)
+
         self._load_settings()
         self._connect_autosave()
         self._setup_workers()
@@ -140,6 +150,33 @@ class MainWindow(QMainWindow):
         connection_card.addWidget(self.start_btn)
 
         layout.addWidget(connection_card)
+
+        remote_card = Card("Remote Access")
+
+        self.remote_cb = QCheckBox("Enable remote control")
+        self.remote_cb.stateChanged.connect(self._on_remote_toggle)
+        remote_card.addWidget(self.remote_cb)
+
+        self.remote_status = QLabel("Off")
+        self.remote_status.setObjectName("muted")
+        remote_card.addWidget(self.remote_status)
+
+        self.remote_url_label = QLabel("")
+        self.remote_url_label.setObjectName("muted")
+        self.remote_url_label.setWordWrap(True)
+        self.remote_url_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        remote_card.addWidget(self.remote_url_label)
+
+        self.remote_copy_btn = QPushButton("Copy Link")
+        self.remote_copy_btn.setEnabled(False)
+        self.remote_copy_btn.clicked.connect(self._on_copy_remote_url)
+        remote_card.addWidget(self.remote_copy_btn)
+
+        self.remote_clients_label = QLabel("")
+        self.remote_clients_label.setObjectName("muted")
+        remote_card.addWidget(self.remote_clients_label)
+
+        layout.addWidget(remote_card)
 
         modes_card = Card("Play Modes")
 
@@ -339,6 +376,7 @@ class MainWindow(QMainWindow):
             self.maia_rapid_radio.setChecked(True)
         self.maia_gpu_cb.setChecked(bool(data.get("maia_use_gpu", True)))
         self.topmost_cb.setChecked(bool(data.get("window_on_top", True)))
+        self.remote_cb.setChecked(bool(data.get("remote_enabled", False)))
 
         sf_path = data.get("stockfish_path", "")
         managed_dir = os.path.join(os.path.expanduser("~"), ".pawnbit", "stockfish")
@@ -365,6 +403,7 @@ class MainWindow(QMainWindow):
             "maia_time_control": "rapid" if self.maia_rapid_radio.isChecked() else "blitz",
             "maia_use_gpu": self.maia_gpu_cb.isChecked(),
             "window_on_top": self.topmost_cb.isChecked(),
+            "remote_enabled": self.remote_cb.isChecked(),
             "stockfish_path": self.stockfish_path,
         }
         try:
@@ -383,6 +422,7 @@ class MainWindow(QMainWindow):
         self.human_mode_cb.stateChanged.connect(self._queue_save_settings)
         self.maia_gpu_cb.stateChanged.connect(self._queue_save_settings)
         self.topmost_cb.stateChanged.connect(self._queue_save_settings)
+        self.remote_cb.stateChanged.connect(self._queue_save_settings)
         self.maia_rapid_radio.toggled.connect(self._queue_save_settings)
         self.maia_blitz_radio.toggled.connect(self._queue_save_settings)
         self.latency_slider.valueChanged.connect(self._queue_save_settings)
@@ -411,6 +451,17 @@ class MainWindow(QMainWindow):
 
         self.signals.key_start_pressed.connect(self._on_key_start)
         self.signals.key_stop_pressed.connect(self._on_key_stop)
+
+        self.signals.remote_start_requested.connect(self._on_remote_start)
+        self.signals.remote_stop_requested.connect(self._on_remote_stop)
+        self.signals.remote_browser_requested.connect(self._on_remote_browser)
+        self.signals.remote_start_game_requested.connect(self._on_remote_start_game)
+        self.signals.remote_end_requested.connect(self._on_remote_end)
+        self.signals.remote_settings_requested.connect(self._on_remote_settings)
+        self.signals.remote_url_ready.connect(self._on_remote_url)
+        self.signals.remote_status_changed.connect(self._on_remote_status)
+        self.signals.remote_error.connect(self._on_remote_error)
+        self.signals.remote_clients_changed.connect(self._on_remote_clients)
 
     def _setup_workers(self):
 
@@ -520,6 +571,7 @@ class MainWindow(QMainWindow):
         self.match_moves = []
         self.moves_table.clear_moves()
         self.status_card.reset()
+        self.remote_eval = {"eval": "", "wdl": "", "material": "", "bot_acc": "", "opp_acc": ""}
 
         slow_mover = self.slow_mover_spin.value()
         if slow_mover < 10 or slow_mover > 1000:
@@ -722,6 +774,7 @@ class MainWindow(QMainWindow):
     def _on_clear_moves(self):
         self.match_moves = []
         self.moves_table.clear_moves()
+        self.remote_eval = {"eval": "", "wdl": "", "material": "", "bot_acc": "", "opp_acc": ""}
 
     @pyqtSlot(str, str, str, str, str)
     def _on_eval_updated(self, eval_str: str, wdl_str: str, material_str: str,
@@ -731,6 +784,13 @@ class MainWindow(QMainWindow):
         self.status_card.set_material(material_str)
         self.status_card.set_bot_accuracy(bot_acc)
         self.status_card.set_opponent_accuracy(opp_acc)
+        self.remote_eval = {
+            "eval": eval_str,
+            "wdl": wdl_str,
+            "material": material_str,
+            "bot_acc": bot_acc,
+            "opp_acc": opp_acc,
+        }
 
     @pyqtSlot(str, str)
     def _on_error(self, title: str, message: str):
@@ -778,8 +838,218 @@ class MainWindow(QMainWindow):
         if self.running:
             self._stop_bot()
 
+    @pyqtSlot(int)
+    def _on_remote_toggle(self, state):
+        enabled = state == Qt.CheckState.Checked.value
+        if enabled:
+            self.remote_status.setText("Starting...")
+            self.remote_url_label.setText("")
+            self.remote_clients_label.setText("")
+            self.remote_copy_btn.setEnabled(False)
+            self.web_server.start()
+            self.remote_timer.start()
+            self._push_remote_state()
+        else:
+            self.remote_timer.stop()
+            self.web_server.stop()
+            self.remote_status.setText("Off")
+            self.remote_url_label.setText("")
+            self.remote_clients_label.setText("")
+            self.remote_copy_btn.setEnabled(False)
+
+    @pyqtSlot()
+    def _on_copy_remote_url(self):
+        url = self.remote_url_label.text().strip()
+        if url.startswith("http"):
+            QApplication.clipboard().setText(url)
+
+    @pyqtSlot(str)
+    def _on_remote_url(self, url: str):
+        self.remote_url_label.setText(url)
+        self.remote_copy_btn.setEnabled(True)
+        self.remote_status.setText("Online")
+
+    @pyqtSlot(str)
+    def _on_remote_status(self, text: str):
+        if self.remote_cb.isChecked():
+            self.remote_status.setText(text)
+
+    @pyqtSlot(str)
+    def _on_remote_error(self, message: str):
+        if not self.remote_cb.isChecked():
+            return
+        self.remote_status.setText("Tunnel error")
+        self.remote_url_label.setText(message)
+        self.remote_copy_btn.setEnabled(False)
+
+    @pyqtSlot(int)
+    def _on_remote_clients(self, count: int):
+        if count <= 0:
+            self.remote_clients_label.setText("No remote devices")
+        elif count == 1:
+            self.remote_clients_label.setText("1 device connected")
+        else:
+            self.remote_clients_label.setText(f"{count} devices connected")
+
+    @pyqtSlot()
+    def _on_remote_start(self):
+        if self.running:
+            self.web_server.set_notice("Already running")
+            return
+        if not self.browser_open:
+            self.web_server.set_notice("Open the browser first")
+            return
+        if not self.stockfish_path:
+            self.web_server.set_notice("No Stockfish selected on the PC")
+            return
+        self.web_server.set_notice("Bot starting")
+        self._start_bot()
+
+    @pyqtSlot()
+    def _on_remote_stop(self):
+        if not self.running:
+            self.web_server.set_notice("Already stopped")
+            return
+        self.web_server.set_notice("Bot stopped")
+        self._stop_bot()
+
+    @pyqtSlot()
+    def _on_remote_browser(self):
+        if self.browser_open:
+            self.web_server.set_notice("Browser already open")
+            return
+        if self.opening_browser:
+            self.web_server.set_notice("Browser is opening")
+            return
+        self.web_server.set_notice("Opening browser on the PC")
+        self._on_open_browser()
+
+    @pyqtSlot()
+    def _on_remote_start_game(self):
+        if not self.browser_open or self.chrome is None:
+            self.web_server.set_notice("Open the browser first")
+            return
+        if self.running:
+            self.web_server.set_notice("Bot already running")
+            return
+        try:
+            self.chrome.get("https://lichess.org/")
+        except Exception:
+            self.web_server.set_notice("Could not reach Lichess in the browser")
+            return
+        if self.chrome is None:
+            self.web_server.set_notice("Browser closed")
+            return
+        clicked = False
+        deadline = time.time() + 20.0
+        js = (
+            "const tile = document.querySelector('.lpool[data-id=\"10+0\"]');"
+            "if (tile) { tile.click(); return true; }"
+            "return false;"
+        )
+        while time.time() < deadline:
+            try:
+                if self.chrome.execute_script(js):
+                    clicked = True
+                    break
+            except Exception:
+                pass
+            QApplication.processEvents()
+            time.sleep(0.5)
+        if not clicked:
+            self.web_server.set_notice("10+0 Rapid tile not found")
+            return
+        self.web_server.set_notice("Queued 10+0 Rapid. Waiting for game...")
+        self._start_bot()
+
+    @pyqtSlot()
+    def _on_remote_end(self):
+        if self.web_server is not None:
+            self.web_server.set_notice("Closing everything on the PC...")
+        QTimer.singleShot(450, self._remote_end_all)
+
+    def _remote_end_all(self):
+        if self.running:
+            self._stop_bot()
+        if self.chrome is not None:
+            try:
+                self.chrome.quit()
+            except Exception:
+                pass
+            self.chrome = None
+            self.browser_open = False
+        self.close()
+        QApplication.quit()
+
+    @pyqtSlot(dict)
+    def _on_remote_settings(self, data: dict):
+        try:
+            if "mouse_latency" in data:
+                self.latency_slider.setValue(max(0.0, min(15.0, float(data["mouse_latency"]))))
+            if "slow_mover" in data:
+                self.slow_mover_spin.setValue(int(data["slow_mover"]))
+            if "skill_level" in data:
+                self.skill_slider.setValue(int(data["skill_level"]))
+            if "depth" in data:
+                self.depth_slider.setValue(int(data["depth"]))
+            if "memory" in data:
+                self.memory_spin.setValue(int(data["memory"]))
+            if "cpu_threads" in data:
+                self.threads_spin.setValue(int(data["cpu_threads"]))
+            if "manual_mode" in data:
+                self.manual_mode_cb.setChecked(bool(data["manual_mode"]))
+            if "human_mode" in data:
+                self.human_mode_cb.setChecked(bool(data["human_mode"]))
+            if "maia_elo" in data:
+                self.maia_elo_slider.setValue(max(600, min(2600, int(data["maia_elo"]))))
+            if data.get("maia_time_control") == "blitz":
+                self.maia_blitz_radio.setChecked(True)
+            elif data.get("maia_time_control") == "rapid":
+                self.maia_rapid_radio.setChecked(True)
+            if "maia_use_gpu" in data:
+                self.maia_gpu_cb.setChecked(bool(data["maia_use_gpu"]))
+            self._queue_save_settings()
+            self._push_remote_state()
+            if self.running:
+                self.web_server.set_notice("Settings saved. Restart the bot to apply.")
+            else:
+                self.web_server.set_notice("Settings saved")
+        except Exception:
+            self.web_server.set_notice("Settings update failed")
+
+    def _push_remote_state(self):
+        if self.web_server is None:
+            return
+        self.web_server.state = {
+            "running": self.running,
+            "browser_open": self.browser_open,
+            "eval": self.remote_eval["eval"],
+            "wdl": self.remote_eval["wdl"],
+            "material": self.remote_eval["material"],
+            "bot_acc": self.remote_eval["bot_acc"],
+            "opp_acc": self.remote_eval["opp_acc"],
+            "moves": list(self.match_moves),
+            "settings": {
+                "mouse_latency": round(float(self.latency_slider.value()), 1),
+                "slow_mover": self.slow_mover_spin.value(),
+                "skill_level": int(self.skill_slider.value()),
+                "depth": int(self.depth_slider.value()),
+                "memory": self.memory_spin.value(),
+                "cpu_threads": self.threads_spin.value(),
+                "manual_mode": self.manual_mode_cb.isChecked(),
+                "human_mode": self.human_mode_cb.isChecked(),
+                "maia_elo": int(self.maia_elo_slider.value()),
+                "maia_time_control": "rapid" if self.maia_rapid_radio.isChecked() else "blitz",
+                "maia_use_gpu": self.maia_gpu_cb.isChecked(),
+            },
+        }
+
     def closeEvent(self, event):
         self._save_settings()
+
+        self.remote_timer.stop()
+        if self.web_server is not None:
+            self.web_server.stop()
 
         self.process_checker.stop()
         self.browser_checker.stop()
