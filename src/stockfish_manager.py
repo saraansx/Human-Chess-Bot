@@ -7,14 +7,14 @@ import tempfile
 import shutil
 import requests
 
-STOCKFISH_VERSION = "sf_17.1"
+STOCKFISH_VERSION = "sf_19"
 STOCKFISH_BASE_URL = f"https://github.com/official-stockfish/Stockfish/releases/download/{STOCKFISH_VERSION}"
 
 STOCKFISH_URLS = {
-    "windows": f"{STOCKFISH_BASE_URL}/stockfish-windows-x86-64-avx2.zip",
-    "windows_sse": f"{STOCKFISH_BASE_URL}/stockfish-windows-x86-64.zip",
-    "linux": f"{STOCKFISH_BASE_URL}/stockfish-ubuntu-x86-64-avx2.tar",
-    "linux_sse": f"{STOCKFISH_BASE_URL}/stockfish-ubuntu-x86-64.tar",
+    "windows": f"{STOCKFISH_BASE_URL}/stockfish-windows-x86-64-universal.zip",
+    "windows_sse": f"{STOCKFISH_BASE_URL}/stockfish-windows-x86-64-universal.zip",
+    "linux": f"{STOCKFISH_BASE_URL}/stockfish-linux-x86-64-universal.tar.gz",
+    "linux_sse": f"{STOCKFISH_BASE_URL}/stockfish-linux-x86-64-universal.tar.gz",
 }
 
 def get_stockfish_dir():
@@ -27,6 +27,10 @@ def get_stockfish_path():
     stockfish_dir = get_stockfish_dir()
 
     if platform.system() == "Windows":
+
+        exe_path = os.path.join(stockfish_dir, "stockfish-windows-x86-64-universal.exe")
+        if os.path.exists(exe_path):
+            return exe_path
 
         exe_path = os.path.join(stockfish_dir, "stockfish-windows-x86-64-avx2.exe")
         if os.path.exists(exe_path):
@@ -41,17 +45,16 @@ def get_stockfish_path():
             return exe_path
     else:
 
-        exe_path = os.path.join(stockfish_dir, "stockfish-ubuntu-x86-64-avx2")
-        if os.path.exists(exe_path):
-            return exe_path
-
-        exe_path = os.path.join(stockfish_dir, "stockfish-ubuntu-x86-64")
-        if os.path.exists(exe_path):
-            return exe_path
-
-        exe_path = os.path.join(stockfish_dir, "stockfish")
-        if os.path.exists(exe_path):
-            return exe_path
+        for name in (
+            "stockfish-linux-x86-64-universal",
+            "stockfish-ubuntu-x86-64-universal",
+            "stockfish-ubuntu-x86-64-avx2",
+            "stockfish-ubuntu-x86-64",
+            "stockfish",
+        ):
+            exe_path = os.path.join(stockfish_dir, name)
+            if os.path.exists(exe_path):
+                return exe_path
 
     return None
 
@@ -73,7 +76,7 @@ def download_stockfish(progress_callback=None):
     else:
         url = STOCKFISH_URLS["linux"]
         fallback_url = STOCKFISH_URLS["linux_sse"]
-        archive_ext = ".tar"
+        archive_ext = ".tar.gz"
 
     if progress_callback:
         progress_callback(0, "Starting download...")
@@ -106,7 +109,7 @@ def download_stockfish(progress_callback=None):
                 with zipfile.ZipFile(tmp_path, 'r') as zip_ref:
                     zip_ref.extractall(stockfish_dir)
             else:
-                with tarfile.open(tmp_path, 'r') as tar_ref:
+                with tarfile.open(tmp_path, 'r:*') as tar_ref:
                     tar_ref.extractall(stockfish_dir)
 
             os.unlink(tmp_path)
@@ -114,14 +117,17 @@ def download_stockfish(progress_callback=None):
             if progress_callback:
                 progress_callback(90, "Setting permissions...")
 
-            stockfish_exe = None
+            candidates = []
             for root, dirs, files in os.walk(stockfish_dir):
                 for file in files:
                     if file.startswith("stockfish") and not file.endswith(('.txt', '.md', '.1')):
-                        stockfish_exe = os.path.join(root, file)
-                        break
-                if stockfish_exe:
-                    break
+                        candidate = os.path.join(root, file)
+                        try:
+                            candidates.append((os.path.getmtime(candidate), candidate))
+                        except OSError:
+                            pass
+
+            stockfish_exe = max(candidates)[1] if candidates else None
 
             if stockfish_exe:
 

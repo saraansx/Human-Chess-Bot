@@ -1,6 +1,6 @@
 import re
+import time
 
-from selenium.common import NoSuchElementException, StaleElementReferenceException
 from selenium.webdriver.common.by import By
 
 from grabbers.grabber import Grabber
@@ -8,7 +8,6 @@ from grabbers.grabber import Grabber
 class LichessGrabber(Grabber):
     def __init__(self, chrome_url, chrome_session_id):
         super().__init__(chrome_url, chrome_session_id)
-        self.supports_mouseless = True
         self.tag_name = None
         self._current_game_id = None
 
@@ -16,14 +15,6 @@ class LichessGrabber(Grabber):
         self.moves_list = {}
         self.tag_name = None
         self._current_game_id = None
-        try:
-            self.chrome.execute_script("""
-                document.querySelectorAll('[data-processed]').forEach(el => {
-                    el.removeAttribute('data-processed');
-                });
-            """)
-        except Exception:
-            pass
 
     def get_current_game_id(self):
         try:
@@ -41,199 +32,121 @@ class LichessGrabber(Grabber):
         return None
 
     def update_board_elem(self):
-
         while True:
             try:
-
-                self._board_elem = self.chrome.find_element(By.XPATH,
-                                                            '//*[@id="main-wrap"]/main/div[1]/div[1]/div/cg-container')
-                return
-            except NoSuchElementException:
-                try:
-
-                    self._board_elem = self.chrome.find_element(By.XPATH, '/html/body/div[2]/main/div[1]/div/cg-container')
+                elems = self.chrome.find_elements(By.CSS_SELECTOR, ".main-board cg-container")
+                if elems:
+                    self._board_elem = elems[0]
                     return
-                except NoSuchElementException:
-                    self._board_elem = None
+            except Exception:
+                pass
+            self._board_elem = None
+            time.sleep(0.2)
 
     def is_white(self):
-
-        children = self._board_elem.find_elements(By.XPATH, "./*")
-        child = [x for x in children if "ranks" in x.get_attribute("class")][0]
-        if child.get_attribute("class") == "ranks":
-            return True
-        else:
-            return False
+        try:
+            val = self.chrome.execute_script(
+                "const w = document.querySelector('.main-board .cg-wrap');"
+                "if (!w) return null;"
+                "return w.className.includes('orientation-white') ? true : "
+                "(w.className.includes('orientation-black') ? false : null);"
+            )
+            return val
+        except Exception:
+            return None
 
     def is_game_over(self):
-
         try:
-
-            self.chrome.find_element(By.XPATH, '//*[@id="main-wrap"]/main/aside/div/section[2]')
-
-            return True
-        except NoSuchElementException:
-
-            try:
-
-                game_over_window = self.chrome.find_element(By.XPATH, '/html/body/div[2]/main/div[2]/div[3]/div[1]')
-
-                if game_over_window.get_attribute("class") == "complete":
-                    return True
-
-                return False
-            except NoSuchElementException:
-                return False
-
-    def set_moves_tag_name(self):
-        if self.is_game_puzzles():
+            return bool(self.chrome.execute_script(
+                "return !!(document.querySelector('.result-wrap')"
+                " || document.querySelector('.puzzle__feedback.after')"
+                " || document.querySelector('.analyse__moves .result'));"
+            ))
+        except Exception:
             return False
-
-        move_list_elem = self.get_normal_move_list_elem()
-
-        if move_list_elem is None or move_list_elem == []:
-            return False
-
-        try:
-            last_child = move_list_elem.find_element(By.XPATH, "*[last()]")
-            self.tag_name = last_child.tag_name
-
-            return True
-        except NoSuchElementException:
-            return False
-
-    def get_move_list(self):
-
-        is_puzzles = self.is_game_puzzles()
-
-        new_game_id = self.get_current_game_id()
-        if new_game_id and self._current_game_id and new_game_id != self._current_game_id:
-            print(f"[DEBUG] Game ID changed: {self._current_game_id} -> {new_game_id}, resetting moves")
-            self.reset_moves_list()
-        self._current_game_id = new_game_id
-
-        if is_puzzles:
-            move_list_elem = self.get_puzzles_move_list_elem()
-
-            if move_list_elem is None:
-                return None
-        else:
-            move_list_elem = self.get_normal_move_list_elem()
-
-            if move_list_elem is None:
-                return None
-            if not move_list_elem:
-                if self.moves_list:
-                    self.reset_moves_list()
-                return []
-            if self.tag_name is None and self.set_moves_tag_name() is False:
-                return []
-
-        try:
-            if not is_puzzles:
-                all_children = move_list_elem.find_elements(By.CSS_SELECTOR, self.tag_name)
-            else:
-                all_children = move_list_elem.find_elements(By.CSS_SELECTOR, "move")
-        except NoSuchElementException:
-            return None
-
-        if self.moves_list and len(all_children) < len(self.moves_list):
-            print(f"[DEBUG] Move list shrank ({len(self.moves_list)} -> {len(all_children)}), resetting")
-            self.reset_moves_list()
-            if not is_puzzles and (self.tag_name is None and self.set_moves_tag_name() is False):
-                return []
-            try:
-                if not is_puzzles:
-                    all_children = move_list_elem.find_elements(By.CSS_SELECTOR, self.tag_name)
-                else:
-                    all_children = move_list_elem.find_elements(By.CSS_SELECTOR, "move")
-            except NoSuchElementException:
-                return None
-
-        if not self.moves_list:
-            children = all_children
-        else:
-            if not is_puzzles:
-                children = move_list_elem.find_elements(By.CSS_SELECTOR, self.tag_name + ":not([data-processed])")
-            else:
-                children = move_list_elem.find_elements(By.CSS_SELECTOR, "move:not([data-processed])")
-
-        for move_element in children:
-
-            move = re.sub(r"[^a-zA-Z0-9+-]", "", move_element.text)
-            if move != "":
-                self.moves_list[move_element.id] = move
-
-            self.chrome.execute_script("arguments[0].setAttribute('data-processed', 'true')", move_element)
-
-        return [val for val in self.moves_list.values()]
-
-    def get_puzzles_move_list_elem(self):
-        try:
-
-            move_list_elem = self.chrome.find_element(By.XPATH, '/html/body/div[2]/main/div[2]/div[2]/div')
-
-            return move_list_elem
-        except NoSuchElementException:
-            return None
-
-    def get_normal_move_list_elem(self):
-        try:
-
-            move_list_elem = self.chrome.find_element(By.XPATH, '//*[@id="main-wrap"]/main/div[1]/rm6/l4x')
-
-            return move_list_elem
-        except NoSuchElementException:
-            try:
-
-                self.chrome.find_element(By.XPATH, '//*[@id="main-wrap"]/main/div[1]/rm6')
-
-                return []
-            except NoSuchElementException:
-                return None
 
     def is_game_puzzles(self):
         try:
-
-            self.chrome.find_element(By.XPATH, "/html/body/div[2]/main/aside/div[1]/div[1]/div/p[1]")
-
-            return True
-        except NoSuchElementException:
+            return bool(self.chrome.execute_script(
+                "return !!document.querySelector('main.puzzle, .puzzle__moves');"
+            ))
+        except Exception:
             return False
 
-    def click_puzzle_next(self):
-
+    def get_move_list(self):
+        js = """
+            const clean = (s) => (s || '').replace(/\\s+/g, ' ').trim();
+            let els = null;
+            const puzzle = document.querySelector('.puzzle__moves');
+            const roundApp = document.querySelector('.round__app');
+            const analyse = document.querySelector('.analyse__moves');
+            if (puzzle) {
+                els = [...puzzle.querySelectorAll('move')];
+            } else if (roundApp) {
+                els = [...roundApp.querySelectorAll('aux8, l4x')];
+                if (!els.length) els = [...roundApp.querySelectorAll('move')];
+            } else if (analyse) {
+                els = [...analyse.querySelectorAll('.tview2-column > move')].filter(e =>
+                    !e.classList.contains('empty') && !e.classList.contains('comp'));
+                if (!els.length) els = [...analyse.querySelectorAll('move')].filter(e =>
+                    !e.classList.contains('empty') && !e.classList.contains('comp'));
+            } else {
+                return null;
+            }
+            return els.map(e => clean((e.querySelector('san') || e).textContent));
+        """
         try:
-            next_button = self.chrome.find_element(By.XPATH, "/html/body/div[2]/main/div[2]/div[3]/a")
-        except NoSuchElementException:
-            try:
-                next_button = self.chrome.find_element(By.XPATH, '//*[@id="main-wrap"]/main/div[2]/div[3]/div[3]/a[2]')
-            except NoSuchElementException:
-                return
+            raw = self.chrome.execute_script(js)
+        except Exception:
+            return None
+        if raw is None:
+            return None
 
-        self.chrome.execute_script("arguments[0].click();", next_button)
+        moves = []
+        for text in raw:
+            if not text or text in ("...", "\u2026", "\u2013"):
+                continue
+            move = re.sub(r"[^a-zA-Z0-9+-]", "", text)
+            if move:
+                moves.append(move)
+        self.moves_list = {i: m for i, m in enumerate(moves)}
+        return moves
 
-    def make_mouseless_move(self, move, move_count):
-        message = '{"t":"move","d":{"u":"' + move + '","b":1,"a":' + str(move_count) + '}}'
-        script = 'lichess.socket.ws.send(JSON.stringify(' + message + '))'
-        self.chrome.execute_script(script)
+    def click_puzzle_next(self):
+        try:
+            self.chrome.execute_script(
+                "const b = document.querySelector('.puzzle__feedback.after .continue')"
+                " || document.querySelector('.puzzle__controls button[data-act=\"next\"]:not([disabled])')"
+                " || document.querySelector('.puzzle__controls button[data-act=\"last\"]:not([disabled])');"
+                "if (b) { b.click(); return true; }"
+                "return false;"
+            )
+        except Exception:
+            pass
 
     def get_clock_seconds(self, is_white):
         want = "white" if is_white else "black"
         js = """
             const want = arguments[0];
             const sels = [
+                '.rclock-' + want + ' .time',
+                '.rclock-' + want,
                 '.clock-' + want + ' .time',
                 '.clock.' + want + ' .time',
                 '.clock-' + want,
                 '.clock.' + want,
-                '.rclock-' + want + ' .time'
+                '.rclock-' + want + ' time'
             ];
             for (const sel of sels) {
                 for (const el of document.querySelectorAll(sel)) {
-                    const m = (el.innerText || el.textContent || '').match(/(\\d+):(\\d{2})(?:\\.(\\d))?/);
+                    const t = ((el.textContent || el.innerText || '') + '').replace(/\\s+/g, '');
+                    const m = t.match(/(?:(\\d+):)?(\\d+):(\\d{2})(?:\\.(\\d))?/);
                     if (m) {
-                        return parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (m[3] ? parseInt(m[3], 10) / 10 : 0);
+                        const h = parseInt(m[1] || '0', 10);
+                        const mi = parseInt(m[2], 10);
+                        const s = parseInt(m[3], 10);
+                        const tenth = m[4] ? parseInt(m[4], 10) / 10 : 0;
+                        return h * 3600 + mi * 60 + s + tenth;
                     }
                 }
             }

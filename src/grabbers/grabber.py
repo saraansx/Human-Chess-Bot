@@ -7,7 +7,6 @@ class Grabber(ABC):
         self.chrome = attach_to_session(chrome_url, chrome_session_id)
         self._board_elem = None
         self.moves_list = {}
-        self.supports_mouseless = False
 
     def get_board(self):
         return self._board_elem
@@ -45,8 +44,4 @@ class Grabber(ABC):
 
     @abstractmethod
     def click_puzzle_next(self):
-        pass
-
-    @abstractmethod
-    def make_mouseless_move(self, move, move_count):
         pass

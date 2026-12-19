@@ -148,14 +148,14 @@ def calculate_think_time(
 
     time_scales = {"bullet": 0.4, "blitz": 1.0, "rapid": 2.5}
     min_times = {"bullet": 0.4, "blitz": 0.4, "rapid": 0.4}
-    max_times = {"bullet": 5.0, "blitz": 12.0, "rapid": 30.0}
+    max_times = {"bullet": 4.0, "blitz": 8.0, "rapid": 10.0}
 
     time_scale = time_scales.get(time_control, 1.0)
     min_time = min_times.get(time_control, 0.4)
     max_time = max_times.get(time_control, 12.0)
 
     if random.random() < 0.05:
-        long_ranges = {"bullet": (1.5, 4.0), "blitz": (5.0, 12.0), "rapid": (5.0, 15.0)}
+        long_ranges = {"bullet": (1.5, 3.5), "blitz": (4.0, 8.0), "rapid": (4.0, 10.0)}
         lo, hi = long_ranges.get(time_control, (5.0, 12.0))
         think_time = random.uniform(lo, hi)
         _think_state.previous_think_time = think_time

@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 
@@ -8,7 +9,7 @@ from PyQt6.QtWidgets import (
     QButtonGroup, QFileDialog, QMessageBox, QProgressDialog,
     QSizePolicy, QFrame, QScrollArea
 )
-from PyQt6.QtCore import Qt, QThread, pyqtSlot, QSize
+from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSlot, QSize
 from PyQt6.QtGui import QIcon, QFont
 
 from seleniumbase import Driver as UCDriver
@@ -47,8 +48,15 @@ class MainWindow(QMainWindow):
         self.signals = GUISignals()
         self._connect_signals()
 
+        self._settings_timer = QTimer(self)
+        self._settings_timer.setSingleShot(True)
+        self._settings_timer.setInterval(200)
+        self._settings_timer.timeout.connect(self._save_settings)
+
         self._setup_window()
         self._setup_ui()
+        self._load_settings()
+        self._connect_autosave()
         self._setup_workers()
 
         self._check_auto_stockfish()
@@ -299,6 +307,92 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(moves_card)
 
+    def _settings_path(self):
+        base = os.path.join(os.path.expanduser("~"), ".pawnbit")
+        os.makedirs(base, exist_ok=True)
+        return os.path.join(base, "settings.json")
+
+    def _load_settings(self):
+        path = self._settings_path()
+        if not os.path.exists(path):
+            return
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            return
+        if not isinstance(data, dict):
+            return
+
+        self.latency_slider.setValue(float(data.get("mouse_latency", 0.0)))
+        self.slow_mover_spin.setValue(int(data.get("slow_mover", 100)))
+        self.skill_slider.setValue(int(data.get("skill_level", 20)))
+        self.depth_slider.setValue(int(data.get("depth", 15)))
+        self.memory_spin.setValue(int(data.get("memory", 512)))
+        self.threads_spin.setValue(int(data.get("cpu_threads", 1)))
+        self.manual_mode_cb.setChecked(bool(data.get("manual_mode", False)))
+        self.human_mode_cb.setChecked(bool(data.get("human_mode", False)))
+        self.maia_elo_slider.setValue(int(data.get("maia_elo", 1500)))
+        if data.get("maia_time_control", "rapid") == "blitz":
+            self.maia_blitz_radio.setChecked(True)
+        else:
+            self.maia_rapid_radio.setChecked(True)
+        self.maia_gpu_cb.setChecked(bool(data.get("maia_use_gpu", True)))
+        self.topmost_cb.setChecked(bool(data.get("window_on_top", True)))
+
+        sf_path = data.get("stockfish_path", "")
+        managed_dir = os.path.join(os.path.expanduser("~"), ".pawnbit", "stockfish")
+        if os.path.abspath(sf_path).startswith(os.path.abspath(managed_dir)):
+            installed = get_stockfish_path()
+            if installed and verify_stockfish(installed):
+                sf_path = installed
+        if sf_path and os.path.exists(sf_path) and verify_stockfish(sf_path):
+            self.stockfish_path = sf_path
+            self.stockfish_path_label.setText(sf_path)
+            self.download_sf_btn.setText("Reinstall")
+
+    def _save_settings(self):
+        data = {
+            "mouse_latency": round(self.latency_slider.value(), 2),
+            "slow_mover": self.slow_mover_spin.value(),
+            "skill_level": int(self.skill_slider.value()),
+            "depth": int(self.depth_slider.value()),
+            "memory": self.memory_spin.value(),
+            "cpu_threads": self.threads_spin.value(),
+            "manual_mode": self.manual_mode_cb.isChecked(),
+            "human_mode": self.human_mode_cb.isChecked(),
+            "maia_elo": int(self.maia_elo_slider.value()),
+            "maia_time_control": "rapid" if self.maia_rapid_radio.isChecked() else "blitz",
+            "maia_use_gpu": self.maia_gpu_cb.isChecked(),
+            "window_on_top": self.topmost_cb.isChecked(),
+            "stockfish_path": self.stockfish_path,
+        }
+        try:
+            tmp = self._settings_path() + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            os.replace(tmp, self._settings_path())
+        except Exception:
+            pass
+
+    def _queue_save_settings(self, *args):
+        self._settings_timer.start()
+
+    def _connect_autosave(self):
+        self.manual_mode_cb.stateChanged.connect(self._queue_save_settings)
+        self.human_mode_cb.stateChanged.connect(self._queue_save_settings)
+        self.maia_gpu_cb.stateChanged.connect(self._queue_save_settings)
+        self.topmost_cb.stateChanged.connect(self._queue_save_settings)
+        self.maia_rapid_radio.toggled.connect(self._queue_save_settings)
+        self.maia_blitz_radio.toggled.connect(self._queue_save_settings)
+        self.latency_slider.valueChanged.connect(self._queue_save_settings)
+        self.skill_slider.valueChanged.connect(self._queue_save_settings)
+        self.depth_slider.valueChanged.connect(self._queue_save_settings)
+        self.maia_elo_slider.valueChanged.connect(self._queue_save_settings)
+        self.slow_mover_spin.valueChanged.connect(self._queue_save_settings)
+        self.memory_spin.valueChanged.connect(self._queue_save_settings)
+        self.threads_spin.valueChanged.connect(self._queue_save_settings)
+
     def _connect_signals(self):
         self.signals.bot_started.connect(self._on_bot_started)
         self.signals.bot_stopped.connect(self._on_bot_stopped)
@@ -345,6 +439,10 @@ class MainWindow(QMainWindow):
         self.keyboard_thread.start()
 
     def _check_auto_stockfish(self):
+        if self.stockfish_path:
+            self.stockfish_path_label.setText(self.stockfish_path)
+            self.download_sf_btn.setText("Reinstall")
+            return
         if is_stockfish_installed():
             path = get_stockfish_path()
             if path and verify_stockfish(path):
@@ -381,6 +479,10 @@ class MainWindow(QMainWindow):
             return
 
         self.chrome.get("https://lichess.org")
+        try:
+            self.chrome.fullscreen_window()
+        except Exception:
+            self.chrome.maximize_window()
 
         executor = self.chrome.command_executor
         config = getattr(executor, "_client_config", None)
@@ -531,6 +633,7 @@ class MainWindow(QMainWindow):
         if path:
             self.stockfish_path = path
             self.stockfish_path_label.setText(path)
+            self._queue_save_settings()
 
     def _on_download_stockfish(self):
         self.download_sf_btn.setEnabled(False)
@@ -654,6 +757,7 @@ class MainWindow(QMainWindow):
             self.stockfish_path = path
             self.stockfish_path_label.setText(f"(Auto) {path}")
             self.download_sf_btn.setText("Reinstall")
+            self._queue_save_settings()
             QMessageBox.information(self, "Success", "Stockfish installed successfully!")
         else:
             QMessageBox.critical(
@@ -675,6 +779,7 @@ class MainWindow(QMainWindow):
             self._stop_bot()
 
     def closeEvent(self, event):
+        self._save_settings()
 
         self.process_checker.stop()
         self.browser_checker.stop()
