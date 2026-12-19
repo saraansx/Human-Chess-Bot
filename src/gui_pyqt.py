@@ -156,7 +156,7 @@ class MainWindow(QMainWindow):
         self.human_mode_cb.stateChanged.connect(self._on_human_mode_changed)
         modes_card.addWidget(self.human_mode_cb)
 
-        self.human_mode_hint = QLabel("Uses Maia AI for human-like play")
+        self.human_mode_hint = QLabel("Uses Maia 3 79M for human-like play")
         self.human_mode_hint.setObjectName("muted")
         self.human_mode_hint.setVisible(False)
         modes_card.addWidget(self.human_mode_hint)
@@ -255,8 +255,8 @@ class MainWindow(QMainWindow):
 
         self.maia_elo_slider = LabeledSlider(
             "Maia ELO",
-            min_val=1100,
-            max_val=2000,
+            min_val=600,
+            max_val=2600,
             default_val=1500,
             step=100
         )

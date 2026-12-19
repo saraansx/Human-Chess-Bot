@@ -72,7 +72,7 @@ class MaiaProcess:
 
         return True
 
-    def get_move(self, fen: str, elo_self: int, elo_oppo: int, move_count: int = 0) -> tuple:
+    def get_move(self, fen: str, elo_self: int, elo_oppo: int, move_count: int = 0, moves=None) -> tuple:
         if not self.process or self.process.poll() is not None:
             raise RuntimeError("Maia worker is not running")
 
@@ -80,7 +80,8 @@ class MaiaProcess:
             "fen": fen,
             "elo_self": elo_self,
             "elo_oppo": elo_oppo,
-            "move_count": move_count
+            "move_count": move_count,
+            "moves": list(moves) if moves else []
         }
         self._send(request)
 
@@ -174,8 +175,8 @@ def initialize_maia(elo: int = 1500, time_control: str = "blitz", device: str = 
     return maia, None
 
 def get_maia_move(maia_process: MaiaProcess, _prepared, fen: str,
-                  elo_self: int, elo_oppo: int, move_count: int = 0) -> tuple:
-    return maia_process.get_move(fen, elo_self, elo_oppo, move_count)
+                  elo_self: int, elo_oppo: int, move_count: int = 0, moves=None) -> tuple:
+    return maia_process.get_move(fen, elo_self, elo_oppo, move_count, moves=moves)
 
 def is_maia_available() -> bool:
     if getattr(sys, "frozen", False):
@@ -184,4 +185,4 @@ def is_maia_available() -> bool:
         script_dir = os.path.dirname(os.path.abspath(__file__))
         project_dir = os.path.dirname(script_dir)
 
-    return os.path.exists(os.path.join(project_dir, "maia2_models", "rapid_model.pt"))
+    return os.path.exists(os.path.join(project_dir, "maia3_models", "maia3-79m.pt"))

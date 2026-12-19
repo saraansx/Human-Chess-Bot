@@ -611,7 +611,8 @@ class StockfishBot(multiprocess.Process):
                         move, think_time = self.get_maia_move(
                             self.maia_model, self.maia_prepared,
                             current_fen, self.maia_elo, self.maia_elo,
-                            move_count=move_count
+                            move_count=move_count,
+                            moves=[m.uci() for m in board.move_stack]
                         )
                         print(f"[DEBUG] Maia response - move: {move}, think_time: {think_time:.2f}s")
                     else:

@@ -218,31 +218,82 @@ def calculate_think_time(
 
     return think_time
 
-def _maia2_save_root() -> str:
+def _maia3_save_root() -> str:
     if getattr(sys, "frozen", False):
         project_dir = os.path.dirname(os.path.abspath(sys.executable))
     else:
         script_dir = os.path.dirname(os.path.abspath(__file__))
         project_dir = os.path.dirname(script_dir)
-    return os.path.join(project_dir, "maia2_models")
+    return os.path.join(project_dir, "maia3_models")
 
-def _load_maia2(time_control: str, use_gpu: bool):
-    import contextlib
+def _load_maia3(time_control: str, use_gpu: bool):
     import torch
-    from maia2 import model as maia2_model
-    from maia2 import inference as maia2_inference
+    from maia3.uci import parse_args, load_model
+    from maia3.utils import get_all_possible_moves
 
-    model_type = "rapid" if time_control == "rapid" else "blitz"
     device = "cuda" if (use_gpu and torch.cuda.is_available()) else "cpu"
-    with contextlib.redirect_stdout(sys.stderr):
-        model = maia2_model.from_pretrained(
-            type=model_type,
-            device=device,
-            save_root=_maia2_save_root(),
+    ckpt = os.path.join(_maia3_save_root(), "maia3-79m.pt")
+    if not os.path.exists(ckpt):
+        from huggingface_hub import hf_hub_download
+        os.makedirs(os.path.dirname(ckpt), exist_ok=True)
+        ckpt = hf_hub_download(
+            repo_id="UofTCSSLab/Maia3-79M",
+            filename="maia3-79m.pt",
+            local_dir=os.path.dirname(ckpt),
         )
-        prepared = maia2_inference.prepare()
-    print(f"Maia-2 loaded: type={model_type} device={device}", file=sys.stderr, flush=True)
-    return model, prepared, maia2_inference
+    cfg = parse_args([
+        "--model", "maia3-79m",
+        "--checkpoint-path", ckpt,
+        "--device", device,
+        "--temperature", "0",
+    ])
+    model = load_model(cfg)
+    all_moves = get_all_possible_moves()
+    move_dict = {m: i for i, m in enumerate(all_moves)}
+    print(f"Maia-3 79M loaded: device={device}", file=sys.stderr, flush=True)
+    return model, cfg, move_dict, all_moves
+
+def _infer_maia3(model, cfg, move_dict, all_moves, board, elo_self, elo_oppo, base=0.0, inc=0.0, clk_left=0.0):
+    import torch
+    from collections import deque
+    from torch.amp import autocast
+    from maia3.dataset import get_historical_tokens, get_legal_moves_mask, tokenize_board
+    from maia3.utils import mirror_move
+
+    legal_mask = get_legal_moves_mask(board, move_dict)
+    if not bool(legal_mask.any()):
+        return {}, 0.5
+
+    positions = []
+    replay = board.copy()
+    for _ in range(cfg.history):
+        positions.append(tokenize_board(replay))
+        if not replay.move_stack:
+            break
+        replay.pop()
+    history = deque(reversed(positions), maxlen=cfg.history)
+    tokens = get_historical_tokens(history, cfg, base=base, inc=inc, clk_left_before=clk_left, clk_ponder=0.0)
+    tokens = tokens.unsqueeze(0).to(cfg.device)
+    self_t = torch.tensor([elo_self], dtype=torch.long, device=cfg.device)
+    oppo_t = torch.tensor([elo_oppo], dtype=torch.long, device=cfg.device)
+    with torch.no_grad():
+        with autocast("cuda", enabled=cfg.use_amp and cfg.device.startswith("cuda")):
+            logits_move, logits_value, _ = model(tokens, self_t, oppo_t)
+        masked = logits_move.float().masked_fill(~legal_mask.to(cfg.device), float("-inf"))
+        probs = torch.softmax(masked, dim=-1)[0].cpu().tolist()
+        value_probs = torch.softmax(logits_value.float(), dim=-1)[0].cpu().tolist()
+    win_prob = value_probs[0] + 0.5 * value_probs[1]
+
+    ranked = sorted(
+        ((all_moves[i], probs[i]) for i in range(len(probs)) if probs[i] > 0.0),
+        key=lambda item: item[1],
+        reverse=True,
+    )
+    moves = {}
+    for uci, prob in ranked:
+        move_uci = uci if board.turn == chess.WHITE else mirror_move(uci)
+        moves[move_uci] = prob
+    return moves, win_prob
 
 def main():
 
@@ -261,9 +312,9 @@ def main():
         return
 
     try:
-        maia2_model_obj, maia2_prepared, maia2_inference = _load_maia2(time_control, use_gpu)
+        maia3_model_obj, maia3_cfg, maia3_move_dict, maia3_all_moves = _load_maia3(time_control, use_gpu)
     except Exception as e:
-        print(json.dumps({"error": f"Failed to load Maia-2: {e}"}), flush=True)
+        print(json.dumps({"error": f"Failed to load Maia-3: {e}"}), flush=True)
         return
 
     print(json.dumps({"status": "ready"}), flush=True)
@@ -291,6 +342,16 @@ def main():
             last_move_count = move_count
 
             board = chess.Board(fen)
+            moves = request.get("moves") or []
+            if moves:
+                try:
+                    replay = chess.Board()
+                    for uci in moves:
+                        replay.push_uci(uci)
+                    if replay.fen() == board.fen():
+                        board = replay
+                except Exception:
+                    pass
 
             if board.is_game_over():
                 print(json.dumps({"error": "Game is over, no moves available"}), flush=True)
@@ -302,8 +363,9 @@ def main():
                 continue
 
             candidates = []
-            probs, win_prob = maia2_inference.inference_each(
-                maia2_model_obj, maia2_prepared, fen, elo_self, elo_oppo
+            probs, win_prob = _infer_maia3(
+                maia3_model_obj, maia3_cfg, maia3_move_dict, maia3_all_moves,
+                board, elo_self, elo_oppo
             )
             for uci, prob in probs.items():
                 candidates.append((chess.Move.from_uci(uci), prob))

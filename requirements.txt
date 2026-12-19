@@ -8,5 +8,5 @@ keyboard==0.13.5
 PyQt6==6.8.0
 requests>=2.34.2
 packaging>=26.4
-maia2==0.11.0
+maia3 @ git+https://github.com/CSSLab/maia3.git
 torch>=2.8.0

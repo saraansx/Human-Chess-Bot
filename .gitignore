@@ -31,7 +31,7 @@ exported_moves*
 
 # Downloaded engines / weights
 engines/stockfish/
-maia2_models/
+maia3_models/
 *.pb.gz.tmp
 
 # Test / coverage
